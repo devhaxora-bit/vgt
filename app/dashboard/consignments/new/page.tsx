@@ -1,5 +1,7 @@
 'use client';
 
+import { formatMoney } from '@/lib/money';
+
 import React, { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { cn, numberToWords } from "@/lib/utils";
@@ -2049,7 +2051,7 @@ function NewConsignmentForm() {
                                                                     </Button>
                                                                 </div>
                                                                 <div className="text-sm font-bold font-mono text-blue-900">{parentCnData.cn_no}</div>
-                                                                <div className="text-[10px] text-blue-600">Total Freight: ₹{parseFloat(parentCnData.total_freight || 0).toFixed(2)}</div>
+                                                                <div className="text-[10px] text-blue-600">Total Freight: ₹{formatMoney(parentCnData.total_freight)}</div>
                                                             </div>
                                                         ) : (
                                                             <Popover open={isParentCnPopoverOpen} onOpenChange={setIsParentCnPopoverOpen}>
@@ -2090,7 +2092,7 @@ function NewConsignmentForm() {
                                                                                 >
                                                                                     <div className="font-mono font-bold">{cn.cn_no}</div>
                                                                                     <div className="text-[10px] text-muted-foreground mt-0.5">
-                                                                                        Freight: ₹{parseFloat(cn.total_freight || 0).toFixed(2)} · {cn.dest_branch || cn.delivery_point || '—'}
+                                                                                        Freight: ₹{formatMoney(cn.total_freight)} · {cn.dest_branch || cn.delivery_point || '—'}
                                                                                     </div>
                                                                                 </button>
                                                                             ))
@@ -2177,7 +2179,7 @@ function NewConsignmentForm() {
                                             <div className="bg-yellow-100/50 p-4 rounded-lg border border-yellow-200">
                                                 <div className="flex items-center justify-between">
                                                     <Label className="text-xs font-black uppercase text-yellow-800">Total Freight</Label>
-                                                    <div className="text-xl font-black text-yellow-900">₹ {calculateFreight().toFixed(2)}</div>
+                                                    <div className="text-xl font-black text-yellow-900">₹ {formatMoney(calculateFreight())}</div>
                                                 </div>
                                             </div>
 
@@ -2189,7 +2191,7 @@ function NewConsignmentForm() {
                                             <div className="bg-primary/5 p-4 rounded-lg border border-primary/20">
                                                 <div className="flex items-center justify-between">
                                                     <Label className="text-xs font-black uppercase text-primary">Balance Due</Label>
-                                                    <div className="text-xl font-black text-primary">₹ {(calculateFreight() - (parseFloat(advanceAmount) || 0)).toFixed(2)}</div>
+                                                    <div className="text-xl font-black text-primary">₹ {formatMoney(calculateFreight() - (parseFloat(advanceAmount) || 0))}</div>
                                                 </div>
                                             </div>
 

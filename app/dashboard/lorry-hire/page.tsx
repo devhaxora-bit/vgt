@@ -1,5 +1,7 @@
 'use client';
 
+import { formatMoney } from '@/lib/money';
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -31,7 +33,7 @@ const fmtDate = (value?: string | null) => {
     return `${date}/${month}/${year}`;
 };
 
-const money = (v: number) => Number(v || 0).toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
+const money = (v: number) => `₹${formatMoney(v)}`;
 
 export default function LorryHirePage() {
     const [data, setData] = useState<LorryHireData>({ challans: [], payments: [], can_pay: false });

@@ -40,7 +40,7 @@ import {
     type BillingVehicleCancelItem,
 } from '@/lib/billingVehicleCancel';
 import { compareBillsBySerialDesc } from '@/lib/ledgerUi';
-import { parseMoney, roundMoney } from '@/lib/money';
+import { parseMoney, roundMoney, formatMoney } from '@/lib/money';
 import { normalizeCnKey } from '@/lib/utils/cnKey';
 import { makeInvalidCoveredCnStub } from '@/lib/utils/invalidCoveredCn';
 
@@ -135,7 +135,7 @@ interface PaymentReceipt {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const fmt = (n: number) =>
-    new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(roundMoney(n || 0));
+    formatMoney(n);
 
 const fmtDate = (d?: string | null) => {
     if (!d) return '—';

@@ -1,5 +1,7 @@
 'use client';
 
+import { formatMoney } from '@/lib/money';
+
 import React, { useCallback, useEffect, useState } from 'react';
 import { Loader2, Search, Trash2, AlertTriangle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -34,7 +36,7 @@ type CnRow = {
 };
 
 const fmtMoney = (n: number | null | undefined) =>
-    new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(Number(n || 0));
+    formatMoney(n);
 
 const fmtDate = (value: string | null) => {
     if (!value) return '—';

@@ -5,7 +5,7 @@ import {
     normalizeBillAllocations,
     resolvePaymentAmounts,
 } from '@/lib/server/partyPaymentReceipts';
-import { roundMoney } from '@/lib/money';
+import { roundMoney, formatMoney } from '@/lib/money';
 import { requireAuthz, requirePartyBranchAccess } from '@/lib/server/requireAuthz';
 const VALID_MODES = ['CASH', 'CHEQUE', 'NEFT', 'RTGS', 'UPI', 'ADJUSTMENT'] as const;
 
@@ -134,7 +134,7 @@ export async function PATCH(
 
                 if (allocation.settled_amount > remainingBillAmount + 0.009) {
                     return NextResponse.json({
-                        error: `Settled amount cannot exceed the remaining balance (₹${remainingBillAmount.toFixed(2)}) for the selected bill. Current payment is excluded from that remaining calculation.`,
+                        error: `Settled amount cannot exceed the remaining balance (₹${formatMoney(remainingBillAmount)}) for the selected bill. Current payment is excluded from that remaining calculation.`,
                     }, { status: 400 });
                 }
             }

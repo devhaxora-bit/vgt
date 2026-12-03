@@ -1,5 +1,7 @@
 'use client';
 
+import { formatMoney } from '@/lib/money';
+
 import React, { useMemo, useState } from 'react';
 import { Check, ChevronsUpDown, Search } from 'lucide-react';
 
@@ -37,7 +39,7 @@ export interface BillingConsignmentOption {
 }
 
 const fmt = (n: number) =>
-    new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(n || 0);
+    formatMoney(n);
 
 const fmtDate = (value?: string | null) => {
     if (!value) return '—';

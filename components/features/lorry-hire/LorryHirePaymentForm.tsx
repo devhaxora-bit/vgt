@@ -9,9 +9,9 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { lorryHirePaymentSchema, type LorryHirePaymentInput } from '@/lib/schemas/lorryHire.schema';
 import type { LorryHireChallan } from '@/lib/types/lorryHire.types';
-import { roundMoney } from '@/lib/money';
+import { roundMoney, formatMoney } from '@/lib/money';
 
-const money = (v: number) => Number(v || 0).toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
+const money = (v: number) => `₹${formatMoney(v)}`;
 export function LorryHirePaymentForm({ challan, paymentType, onSaved, onCancel }: {
     challan: LorryHireChallan;
     paymentType: LorryHirePaymentInput['payment_type'];

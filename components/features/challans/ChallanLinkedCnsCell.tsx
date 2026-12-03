@@ -1,5 +1,7 @@
 'use client';
 
+import { formatMoney } from '@/lib/money';
+
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import { Loader2 } from 'lucide-react';
@@ -40,7 +42,7 @@ const fmtDate = (value?: string) => {
 
 const fmtMoney = (value?: number) =>
     Number(value || 0) > 0
-        ? `₹${Number(value).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+        ? `₹${formatMoney(value)}`
         : '—';
 
 function CnPreviewBody({ data, loading }: { data?: LinkedCnPreview; loading: boolean }) {

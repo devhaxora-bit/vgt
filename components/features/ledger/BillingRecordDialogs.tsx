@@ -33,7 +33,7 @@ import {
 } from '@/lib/billFreightDisplay';
 import { downloadBillPdfFromDocument, renderBillPdfPages } from '@/lib/billPdf';
 import { formatBillCnNo, formatBillIncludeRateLabel, isFreightIncludedCn } from '@/lib/formatBillCnNo';
-import { parseMoney, roundMoney } from '@/lib/money';
+import { parseMoney, roundMoney, formatMoney } from '@/lib/money';
 import { loadPdfLogo, VGT_LOGO_PATH } from '@/lib/pdfLogo';
 
 interface PartyInfo {
@@ -136,7 +136,7 @@ interface BillingConsignmentSnapshotRow {
 }
 
 const fmt = (n: number) =>
-    new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(n || 0);
+    formatMoney(n);
 
 const fmtDate = (value?: string | null) => {
     if (!value) return '—';

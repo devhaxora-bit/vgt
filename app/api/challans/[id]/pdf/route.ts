@@ -1,3 +1,4 @@
+import { formatMoney } from '@/lib/money';
 import { NextRequest, NextResponse } from 'next/server';
 import jsPDF from 'jspdf';
 import { readFile } from 'fs/promises';
@@ -126,7 +127,7 @@ export async function GET(
 
         const labelW = 80;
         const valueX = margin + labelW + 2;
-        const fmt = (n: number) => `Rs. ${n.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+        const fmt = (n: number) => `Rs. ${formatMoney(n)}`;
 
         const hireRows: [string, number][] = [
             ['Hire Amount', Number(challan.hire_amount) || 0],

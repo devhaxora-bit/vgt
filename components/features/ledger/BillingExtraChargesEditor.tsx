@@ -1,5 +1,7 @@
 'use client';
 
+import { formatMoney } from '@/lib/money';
+
 import React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 
@@ -14,7 +16,7 @@ export interface BillingExtraChargeDraftItem {
 }
 
 const fmt = (n: number) =>
-    new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(n || 0);
+    formatMoney(n);
 
 const createEmptyChargeItem = (): BillingExtraChargeDraftItem => ({
     id: Math.random().toString(36).slice(2, 10),

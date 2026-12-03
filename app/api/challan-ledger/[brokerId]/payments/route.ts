@@ -3,7 +3,7 @@ import {
     buildSettledChallanAmountMap,
     getChallanNetPayable,
 } from '@/lib/server/challanBillingSnapshot';
-import { roundMoney } from '@/lib/money';
+import { roundMoney, formatMoney } from '@/lib/money';
 import { requireAuthz, requireBrokerBranchAccess } from '@/lib/server/requireAuthz';
 
 const normalizeLineItems = (value: unknown) => {
@@ -164,7 +164,7 @@ export async function POST(
 
         if (allocation.settled_amount > remaining + 0.009) {
             return NextResponse.json(
-                { error: `Amount for challan ${allocation.challan_no} cannot exceed its remaining balance of ₹${remaining}.` },
+                { error: `Amount for challan ${allocation.challan_no} cannot exceed its remaining balance of ₹${formatMoney(remaining)}.` },
                 { status: 400 }
             );
         }

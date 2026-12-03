@@ -1,5 +1,7 @@
 'use client';
 
+import { formatMoney } from '@/lib/money';
+
 import React, { useRef, useState } from 'react';
 import {
     Truck,
@@ -149,7 +151,7 @@ export function ChallanDetailsDialog({ isOpen, onClose, challan }: ChallanDetail
     const money = (value: unknown) => {
         const n = Number(value);
         if (!Number.isFinite(n)) return '---';
-        return `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        return `₹${formatMoney(n)}`;
     };
 
     const handlePrint = async (mode: 'print' | 'download' = 'print') => {
@@ -180,7 +182,7 @@ export function ChallanDetailsDialog({ isOpen, onClose, challan }: ChallanDetail
             const weightUnit = normalizeLoadUnit(resolvedLinkedDetails[0]?.load_unit || 'MT');
             const formatChallanWeight = (weight: unknown, unit: unknown) => formatLoadWeightDisplay(weight, unit, 'challan');
 
-            const formatNumber = (val: any) => Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            const formatNumber = (val: any) => formatMoney(val);
             const toUpperValue = (value: any) => String(value ?? '').trim() ? String(value).toUpperCase() : '---';
             const logoUrl = logoBase64 || `${window.location.origin}${VGT_LOGO_PATH}`;
 

@@ -1,5 +1,7 @@
 'use client';
 
+import { formatMoney } from '@/lib/money';
+
 import React, { useRef } from 'react';
 import Link from 'next/link';
 import {
@@ -306,7 +308,7 @@ export function ConsignmentDetailsDialog({ isOpen, onClose, consignment, isAdmin
         const freightRateValue = Number(c.freight_rate || freight.rate || 0);
         const basicFreightValue = Number(c.basic_freight || freight.basic_freight || 0);
         const rateLabel = freightRateValue > 0 ? 'Per Tonne:' : 'Fixed:';
-        const rateValue = freightRateValue > 0 ? freightRateValue.toFixed(2) : basicFreightValue.toFixed(2);
+        const rateValue = freightRateValue > 0 ? freightRateValue.toFixed(2) : formatMoney(basicFreightValue);
         const html = `<!DOCTYPE html>
 <html>
 <head>
@@ -579,16 +581,16 @@ body { font-family: "Times New Roman", Georgia, serif; font-size: 11px; color: #
                 </td>
                 <td class="charges-list amount-box">
                     <span style="display:block; height:42px;"></span>
-                    <span class="charge-val" style="font-size:16px;">Rs. ${Number(c.basic_freight || 0).toFixed(2)}</span><br/>
-                    ${Number(c.unload_charges || 0) > 0 ? `<span class="charge-val" style="font-size:16px;">Rs. ${Number(c.unload_charges).toFixed(2)}</span><br/>` : ''}
-                    ${Number(c.retention_charges || 0) > 0 ? `<span class="charge-val" style="font-size:16px;">Rs. ${Number(c.retention_charges).toFixed(2)}</span><br/>` : ''}
-                    ${Number(c.extra_km_charges || 0) > 0 ? `<span class="charge-val" style="font-size:16px;">Rs. ${Number(c.extra_km_charges).toFixed(2)}</span><br/>` : ''}
-                    ${Number(c.mhc_charges || 0) > 0 ? `<span class="charge-val" style="font-size:16px;">Rs. ${Number(c.mhc_charges).toFixed(2)}</span><br/>` : ''}
-                    ${Number(c.door_coll_charges || 0) > 0 ? `<span class="charge-val" style="font-size:16px;">Rs. ${Number(c.door_coll_charges).toFixed(2)}</span><br/>` : ''}
-                    ${Number(c.door_del_charges || 0) > 0 ? `<span class="charge-val" style="font-size:16px;">Rs. ${Number(c.door_del_charges).toFixed(2)}</span><br/>` : ''}
-                    ${Number(c.traffic_challan_charges || 0) > 0 ? `<span class="charge-val" style="font-size:16px;">Rs. ${Number(c.traffic_challan_charges).toFixed(2)}</span><br/>` : ''}
-                    ${Number(c.other_charges || 0) > 0 ? `<span class="charge-val" style="font-size:16px;">Rs. ${Number(c.other_charges).toFixed(2)}</span><br/>` : ''}
-                    <br/><span class="charge-val amount-total" style="font-size:16px;">Rs. ${totalFreight.toFixed(2)}</span>
+                    <span class="charge-val" style="font-size:16px;">Rs. ${formatMoney(c.basic_freight)}</span><br/>
+                    ${Number(c.unload_charges || 0) > 0 ? `<span class="charge-val" style="font-size:16px;">Rs. ${formatMoney(c.unload_charges)}</span><br/>` : ''}
+                    ${Number(c.retention_charges || 0) > 0 ? `<span class="charge-val" style="font-size:16px;">Rs. ${formatMoney(c.retention_charges)}</span><br/>` : ''}
+                    ${Number(c.extra_km_charges || 0) > 0 ? `<span class="charge-val" style="font-size:16px;">Rs. ${formatMoney(c.extra_km_charges)}</span><br/>` : ''}
+                    ${Number(c.mhc_charges || 0) > 0 ? `<span class="charge-val" style="font-size:16px;">Rs. ${formatMoney(c.mhc_charges)}</span><br/>` : ''}
+                    ${Number(c.door_coll_charges || 0) > 0 ? `<span class="charge-val" style="font-size:16px;">Rs. ${formatMoney(c.door_coll_charges)}</span><br/>` : ''}
+                    ${Number(c.door_del_charges || 0) > 0 ? `<span class="charge-val" style="font-size:16px;">Rs. ${formatMoney(c.door_del_charges)}</span><br/>` : ''}
+                    ${Number(c.traffic_challan_charges || 0) > 0 ? `<span class="charge-val" style="font-size:16px;">Rs. ${formatMoney(c.traffic_challan_charges)}</span><br/>` : ''}
+                    ${Number(c.other_charges || 0) > 0 ? `<span class="charge-val" style="font-size:16px;">Rs. ${formatMoney(c.other_charges)}</span><br/>` : ''}
+                    <br/><span class="charge-val amount-total" style="font-size:16px;">Rs. ${formatMoney(totalFreight)}</span>
                 </td>
                 <td class="charges-list amount-box">&nbsp;</td>
             </tr>
@@ -597,7 +599,7 @@ body { font-family: "Times New Roman", Georgia, serif; font-size: 11px; color: #
     </div>
 
     <div class="footer">
-        <div style="font-size:19px; font-weight:700;"><span class="lbl" style="font-size:19px;">Value .</span> <span class="val ink">${Number(invoiceAmountValue).toFixed(2)}</span></div>
+        <div style="font-size:19px; font-weight:700;"><span class="lbl" style="font-size:19px;">Value .</span> <span class="val ink">${formatMoney(invoiceAmountValue)}</span></div>
         <div style="font-size:19px; font-weight:700; margin-left:auto; text-align:right;">
             <div class="val ink" style="font-size:16px; margin-bottom:3px;">${officerName}</div>
             <div><span class="lbl" style="font-size:19px;">Signature of the Issuing Officer</span> .......................................</div>
@@ -817,11 +819,11 @@ body { font-family: "Times New Roman", Georgia, serif; font-size: 11px; color: #
                                         <CardContent className="p-4 space-y-4">
                                             <div className="flex justify-between text-xs py-1 border-b border-dashed">
                                                 <span>Door Collection</span>
-                                                <span className="font-mono">₹ {(freight.doorColl || 0).toFixed(2)}</span>
+                                                <span className="font-mono">₹ {formatMoney(freight.doorColl)}</span>
                                             </div>
                                             <div className="flex justify-between text-xs py-1 border-b border-dashed">
                                                 <span>Door Delivery</span>
-                                                <span className="font-mono">₹ {(freight.doorDel || 0).toFixed(2)}</span>
+                                                <span className="font-mono">₹ {formatMoney(freight.doorDel)}</span>
                                             </div>
                                             <div className="flex items-center justify-between bg-yellow-50 p-2 rounded border border-yellow-100">
                                                 <span className="text-xs font-bold text-yellow-800 uppercase">Loose / Zero Pkg</span>
@@ -866,7 +868,7 @@ body { font-family: "Times New Roman", Georgia, serif; font-size: 11px; color: #
                                         </CardHeader>
                                         <CardContent className="p-4 space-y-4">
                                             <div className="grid grid-cols-2 gap-4">
-                                                <InfoItem label="Invoice Amount" value={`₹ ${Number(c.invoice_amount || 0).toLocaleString()}`} />
+                                                <InfoItem label="Invoice Amount" value={`₹ ${formatMoney(c.invoice_amount)}`} />
                                                 <InfoItem label="HSN Description" value={c.hsn_desc} />
                                             </div>
                                             <div className="grid grid-cols-2 gap-4">
@@ -931,7 +933,7 @@ body { font-family: "Times New Roman", Georgia, serif; font-size: 11px; color: #
                                             <div className="flex items-center gap-3">
                                                 <div className="text-right">
                                                     <div className="text-[10px] font-bold text-emerald-800 uppercase tracking-widest">Total Freight</div>
-                                                    <div className="text-2xl font-black text-emerald-700">₹ {freight.total_freight?.toLocaleString()}</div>
+                                                    <div className="text-2xl font-black text-emerald-700">₹ {formatMoney(freight.total_freight)}</div>
                                                 </div>
                                             </div>
                                         </div>
@@ -1013,7 +1015,7 @@ body { font-family: "Times New Roman", Georgia, serif; font-size: 11px; color: #
                                                 <div key={i} className="grid grid-cols-4 p-3 text-xs border-b last:border-0 hover:bg-slate-50">
                                                     <div className="font-medium">{inv.invoice_no}</div>
                                                     <div>{inv.date}</div>
-                                                    <div className="font-mono">₹ {Number(inv.amount || 0).toLocaleString()}</div>
+                                                    <div className="font-mono">₹ {formatMoney(inv.amount)}</div>
                                                     <div className="text-muted-foreground">{inv.eway_bill}</div>
                                                 </div>
                                             ))
@@ -1131,7 +1133,7 @@ function ChargeItem({ label, value, bold }: { label: string, value: any, bold?: 
         <div className="p-3">
             <div className="text-[10px] text-muted-foreground uppercase">{label}</div>
             <div className={`text-sm font-mono ${bold ? 'font-black text-foreground' : 'font-medium text-slate-700'}`}>
-                {value !== undefined ? `₹ ${Number(value).toFixed(2)}` : '---'}
+                {value !== undefined ? `₹ ${label === 'Rate' ? Number(value).toFixed(2) : formatMoney(value)}` : '---'}
             </div>
         </div>
     );

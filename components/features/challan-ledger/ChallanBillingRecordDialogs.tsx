@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { ChallanBillingChallanPicker, type ChallanBillingChallanOption } from './ChallanBillingChallanPicker';
-import { parseMoney, roundMoney } from '@/lib/money';
+import { parseMoney, roundMoney, formatMoney } from '@/lib/money';
 import {
     ChallanBillingExtraChargesEditor,
     type ChallanBillingExtraChargeDraftItem,
@@ -26,7 +26,7 @@ import {
 } from './ChallanBillingExtraChargesEditor';
 
 const fmt = (n: number) =>
-    new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(n || 0);
+    formatMoney(n);
 
 const fmtDate = (value?: string | null) => {
     if (!value) return '—';

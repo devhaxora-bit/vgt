@@ -21,7 +21,7 @@ import { useDebounce } from '@/hooks/use-debounce';
 import { LinkedConsignmentsTable, type LinkedConsignmentRow } from '@/components/features/challans/LinkedConsignmentsTable';
 import { mergeSortedLinkedConsignments, sortLinkedConsignments, type LinkedCnSortField } from '@/lib/sortLinkedConsignments';
 import { useCurrentUserScope } from '@/lib/hooks/useCurrentUserScope';
-import { roundMoney } from '@/lib/money';
+import { roundMoney, formatMoney } from '@/lib/money';
 
 // Branch interface
 interface Branch {
@@ -1390,7 +1390,7 @@ function NewChallanPageContent() {
                                     <div className="grid grid-cols-2 md:grid-cols-4 gap-4 bg-primary/5 p-4 rounded-lg border border-primary/10 mt-4">
                                         <div className="space-y-1 bg-white p-2 rounded shadow-sm">
                                             <Label className={labelCls + " text-primary"}>Total Hire</Label>
-                                            <div className="font-black text-xl text-primary">₹{hireDetails.totalHire.toLocaleString()}</div>
+                                            <div className="font-black text-xl text-primary">₹{formatMoney(hireDetails.totalHire)}</div>
                                         </div>
 
                                         <div className="space-y-1">
@@ -1417,13 +1417,13 @@ function NewChallanPageContent() {
                                                     <span className="absolute right-2 top-2 text-xs text-slate-400">%</span>
                                                 </div>
                                                 <span className="text-xs font-bold">=</span>
-                                                <div className="font-bold text-red-600 flex-1">₹{hireDetails.lessTds.toLocaleString()}</div>
+                                                <div className="font-bold text-red-600 flex-1">₹{formatMoney(hireDetails.lessTds)}</div>
                                             </div>
                                         </div>
 
                                         <div className="space-y-1 bg-yellow-50 p-2 rounded shadow-sm border border-yellow-200">
                                             <Label className={labelCls + " text-red-800"}>Balance Payment</Label>
-                                            <div className="font-black text-xl text-red-700">₹{hireDetails.balAmount.toLocaleString()}</div>
+                                            <div className="font-black text-xl text-red-700">₹{formatMoney(hireDetails.balAmount)}</div>
                                         </div>
                                     </div>
                                 </CardContent>

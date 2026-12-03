@@ -1,5 +1,7 @@
 'use client';
 
+import { formatMoney } from '@/lib/money';
+
 import React, { useState, useMemo, useEffect, type ComponentProps } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -79,7 +81,7 @@ const getFullBranchName = (code?: string, options: {value: string; label: string
 };
 
 const fmt = (n: number) =>
-    new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(n || 0);
+    formatMoney(n);
 
 type ConsignmentSortField =
     | 'cn_no'
@@ -571,7 +573,7 @@ export default function ConsignmentsPage() {
 
         const header = columns.map(c => escape(c.header)).join(',');
         const rows = filteredData.map(item =>
-            columns.map(c => escape((item as any)[c.key])).join(',')
+            columns.map(c => escape(c.key === 'total_freight' ? fmt(Number(item.total_freight || 0)) : (item as any)[c.key])).join(',')
         );
 
         const csvContent = [header, ...rows].join('\n');

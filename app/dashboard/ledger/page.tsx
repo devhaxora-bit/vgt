@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { downloadLedgerSummaryPdf } from '@/lib/ledgerSummaryPdf';
 import { useCurrentUserScope, defaultBranchFilterValue } from '@/lib/hooks/useCurrentUserScope';
-import { roundMoney } from '@/lib/money';
+import { formatMoney } from '@/lib/money';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
@@ -63,7 +63,7 @@ interface LedgerParty {
 }
 
 const fmt = (n: number) =>
-    new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(roundMoney(n || 0));
+    formatMoney(n);
 
 const hasLedgerActivity = (party: LedgerParty) =>
     Number(party.opening_balance || 0) !== 0 ||

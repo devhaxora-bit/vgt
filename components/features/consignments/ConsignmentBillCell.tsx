@@ -1,5 +1,7 @@
 'use client';
 
+import { formatMoney } from '@/lib/money';
+
 import React, { useRef, useState } from 'react';
 import { format } from 'date-fns';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -47,7 +49,7 @@ const fmtDate = (value?: string | null) => {
 const fmtMoney = (value?: number | string | null) => {
     const num = Number(value || 0);
     if (!Number.isFinite(num) || num <= 0) return '—';
-    return `₹${num.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+    return `₹${formatMoney(num)}`;
 };
 
 function BillPreviewBody({

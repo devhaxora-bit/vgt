@@ -1,5 +1,7 @@
 'use client';
 
+import { formatMoney } from '@/lib/money';
+
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -56,7 +58,7 @@ const fmt = (n: number) =>
     new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(n || 0);
 
 const fmtMoney = (n: number) =>
-    new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(n || 0);
+    formatMoney(n);
 
 const formatDate = (value: string | null) => {
     if (!value) return '—';

@@ -468,7 +468,7 @@ export function CnsResultSheet({
                         <FreightLine label="Balance" amount={hasRecord ? (balance || Math.max((subTotal || totalFreight) - advance, 0)) : 0} />
                         <FreightLine label="Grand Total" amount={hasRecord ? (totalFreight || subTotal) : 0} emphasize />
                         <div className="pt-1 text-[10px] text-muted-foreground">
-                            Rate {str(get(c, 'freight_rate')) ? `${money(get(c, 'freight_rate'), true)} / ${loadUnit}` : PLACEHOLDER}
+                            Rate {str(get(c, 'freight_rate')) ? `₹${num(get(c, 'freight_rate'))} / ${loadUnit}` : PLACEHOLDER}
                         </div>
                     </TrackPanel>
 

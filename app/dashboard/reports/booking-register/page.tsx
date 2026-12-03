@@ -1,5 +1,7 @@
 'use client';
 
+import { formatMoney } from '@/lib/money';
+
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -59,7 +61,7 @@ const BKG_BASIS_OPTIONS = [
 ] as const;
 
 const fmtMoney = (n: number) =>
-    new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(n || 0);
+    formatMoney(n);
 
 const fmtDate = (value: string | null) => {
     if (!value) return '—';
@@ -330,7 +332,7 @@ export default function BookingRegisterPage() {
                         trip.vehicle_no,
                         trip.booking_branch,
                         trip.lr_count,
-                        trip.freight_total,
+                        fmtMoney(trip.freight_total),
                         trip.cn_nos.join(' | '),
                     ]
                         .map(csvEscape)
@@ -385,7 +387,7 @@ export default function BookingRegisterPage() {
                     row.dest_branch || row.delivery_point,
                     row.total_qty ?? row.no_of_pkg,
                     row.actual_weight,
-                    row.total_freight,
+                    fmtMoney(row.total_freight),
                     row.delivery_type,
                     row.vehicle_no,
                     row.bill_status,
@@ -777,7 +779,7 @@ export default function BookingRegisterPage() {
                                             <td className="text-right tabular-nums">{row.total_qty ?? row.no_of_pkg ?? '—'}</td>
                                             <td className="text-right tabular-nums">
                                                 {row.actual_weight != null
-                                                    ? `${fmtMoney(Number(row.actual_weight))}${row.load_unit ? ` ${row.load_unit}` : ''}`
+                                                    ? `${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(Number(row.actual_weight))}${row.load_unit ? ` ${row.load_unit}` : ''}`
                                                     : '—'}
                                             </td>
                                             <td className="text-right font-mono font-semibold tabular-nums">

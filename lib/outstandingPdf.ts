@@ -1,3 +1,4 @@
+import { formatMoney } from '@/lib/money';
 import { formatBranchLabel } from '@/lib/formatBranchLabel';
 import { loadPdfLogo, PDF_HEADER_LOGO_IMG_CSS, PDF_TABLE_HEADER_BG, PDF_TABLE_HEADER_TEXT_COLOR, PDF_TABLE_STRIPE_BG } from '@/lib/pdfLogo';
 import { savePdfWithWatermarks } from '@/lib/pdfWatermark';
@@ -19,8 +20,7 @@ export type OutstandingPdfPayload = {
     statementMode?: boolean;
 };
 
-const fmtNum = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
-const fmt = (value: number) => fmtNum.format(value || 0);
+const fmt = formatMoney;
 
 const safe = (value: string | number | null | undefined) =>
     String(value ?? '')
