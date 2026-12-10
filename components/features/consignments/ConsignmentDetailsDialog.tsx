@@ -368,7 +368,7 @@ body { font-family: "Times New Roman", Georgia, serif; font-size: 11px; color: #
 .copy-title { text-align:center; font-size: 24px; font-weight: 800; color:#163082; letter-spacing: 1px; border-bottom: 1px solid #1d2f7a; padding: 0 0 6px; margin: -4px -6px 6px; }
 .address-wrap { padding-top: 2px; }
 .address-line { border-bottom: 1px solid #1d2f7a; min-height: 40px; padding: 5px 8px 10px; display:flex; align-items:flex-end; flex-wrap:wrap; line-height: 1.12; overflow: visible; }
-.address-line.tall { min-height: 50px; padding-top: 7px; padding-bottom: 12px; align-items:center; }
+.address-line.tall { min-height: 60px; padding-top: 8px; padding-bottom: 18px; align-items:flex-start; line-height: 1.25; }
 .address-label { font-size: 13px; color: ${PDF_HEADER_TITLE_COLOR}; margin-right: 8px; flex: 0 0 auto; font-weight: 700; }
 .address-value { font-size: 16px; font-weight: 700; letter-spacing: 0.2px; white-space: normal; word-break: break-word; flex: 1; color: #111; }
 .address-value.small { font-size: 13px; color: #111; }
