@@ -56,6 +56,17 @@ export async function POST(request: Request) {
     let body: unknown;
     try { body = await request.json(); } catch { return NextResponse.json({ error: 'Invalid CBS data' }, { status: 400 }); }
     const action = (body as { action?: unknown } | null)?.action;
+    if (action === 'allocate_bank') {
+        const parsed = z.object({
+            statement_id: z.uuid(),
+            amounts: z.record(z.uuid(), z.number().finite()),
+        }).safeParse(body);
+        if (!parsed.success) return NextResponse.json({ error: 'Check the opening amounts' }, { status: 400 });
+        const { error } = await auth.supabase.rpc('cbs_allocate_bank_opening', {
+            p_id: parsed.data.statement_id, p_amounts: parsed.data.amounts,
+        });
+        return error ? NextResponse.json({ error: error.message }, { status: 400 }) : NextResponse.json({ ok: true });
+    }
     if (action === 'add_bank') {
         const parsed = bankSchema.safeParse(body);
         if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message }, { status: 400 });
