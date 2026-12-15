@@ -26,3 +26,9 @@ export const roundMoney = (value: number): number => {
 
     return sign * (rem > 50 ? rupees + 1 : rupees);
 };
+
+const rupeeFormatter = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+
+/** Whole-rupee display using the app's half-down rule, without changing the source value. */
+export const formatMoney = (value: unknown): string =>
+    rupeeFormatter.format(roundMoney(parseMoney(value)) || 0);

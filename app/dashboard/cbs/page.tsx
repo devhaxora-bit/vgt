@@ -1,0 +1,259 @@
+'use client';
+
+import { BankAccounts, bankLabel, type BankAccount } from './BankAccounts';
+import { useRef, useCallback, useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
+import { ArrowDownLeft, ArrowUpRight, Download, LockKeyhole, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { formatMoney, roundMoney } from '@/lib/money';
+import type { CbsEntryInput } from '@/lib/schemas/cbs.schema';
+
+type Statement = {
+    id: string; branch_code: string; statement_date: string; sequence_no: number;
+    status: 'OPEN' | 'CLOSED'; opening_cash: number; opening_bank: number;
+    closing_cash: number | null; closing_bank: number | null; closed_at: string | null;
+};
+type Entry = CbsEntryInput & { id: string; created_at: string };
+type Source = { id: string; type: NonNullable<CbsEntryInput['source_type']>; ref: string; label: string;
+    amount: number; details: string; payment_mode?: string; bank_name?: string; bank_reference?: string };
+type Data = { accounts: BankAccount[]; statements: Statement[]; selected: Statement | null; entries: Entry[];
+    branches: { code: string; name: string }[]; can_post: boolean };
+const emptyData: Data = { accounts: [], statements: [], selected: null, entries: [], branches: [], can_post: false };
+const categories: Record<CbsEntryInput['category'], string> = {
+    FREIGHT: 'Freight', LORRY_HIRE: 'Lorry hire', OFFICE_EXPENSE: 'Office expenses', TRANSFER: 'Transfers', OTHER: 'Other',
+};
+const sourceLabels = { CN: 'CN', BILL: 'CN bill', BROKER_BILL: 'Challan bill', CHALLAN: 'Challan', PARTY_RECEIPT: 'Party receipt', LORRY_PAYMENT: 'Lorry hire voucher', BROKER_PAYMENT: 'Broker payment voucher' };
+const money = (value: number | string | null | undefined) => `₹${formatMoney(Number(value || 0))}`;
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const displayDate = (date: string) => date ? date.split('-').reverse().join('/') : '—';
+const blankEntry = (statement: Statement): CbsEntryInput => ({
+    statement_id: statement.id, entry_date: statement.statement_date, direction: 'RECEIPT', channel: 'CASH', category: 'FREIGHT',
+    particulars: '', doc_ref: '', account_code: '', cost_code: '', source_type: null, source_id: null,
+    base_amount: 0, addition_items: [], deduction_items: [], amount: 0,
+    bank_account_id: null, bank_name: '', bank_reference: '',
+});
+
+export default function CbsPage() {
+    const [data, setData] = useState<Data>(emptyData);
+    const [branch, setBranch] = useState('');
+    const [statementId, setStatementId] = useState('');
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [search, setSearch] = useState('');
+    const [tab, setTab] = useState('cbs');
+    const [entryDialog, setEntryDialog] = useState(false);
+    const [editing, setEditing] = useState<Entry | null>(null);
+    const [openDialog, setOpenDialog] = useState(false);
+    const [closeDialog, setCloseDialog] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [date, setDate] = useState(today());
+    const [initialCash, setInitialCash] = useState('0');
+    const [initialBank, setInitialBank] = useState('0');
+
+    const latest = useRef(0);
+    const accounts = (data.accounts || []).filter(a => a.branch_code === branch);
+    const onAdded = (account: BankAccount) => {
+        setData(old => ({ ...old, accounts: [...old.accounts, account] }));
+        toast.success('Bank account added');
+    };
+    const load = useCallback(async () => {
+        const requestId = ++latest.current;
+        setLoading(true); setError('');
+        try {
+            const params = new URLSearchParams();
+            if (branch) params.set('branch', branch);
+            if (statementId) params.set('statement', statementId);
+            const response = await fetch(`/api/cbs?${params}`, { cache: 'no-store' });
+            const json = await response.json();
+            if (!response.ok) throw new Error(json.error || 'Could not load CBS');
+            if (requestId !== latest.current) return;
+            setData(json);
+            if (!branch && json.selected?.branch_code) setBranch(json.selected.branch_code);
+            else if (!branch && json.branches?.[0]?.code) setBranch(json.branches[0].code);
+        } catch (cause) { if (requestId !== latest.current) return; setError(cause instanceof Error ? cause.message : 'Could not load CBS'); }
+        finally { if (requestId === latest.current) setLoading(false); }
+    }, [branch, statementId]);
+    useEffect(() => { void load(); }, [load]);
+
+    const statement = data.selected;
+    const totals = useMemo(() => {
+        const total = { cashIn: 0, cashOut: 0, bankIn: 0, bankOut: 0, nonCashIn: 0, nonCashOut: 0 };
+        data.entries.forEach((entry) => {
+            const key = entry.channel === 'CASH' ? (entry.direction === 'RECEIPT' ? 'cashIn' : 'cashOut')
+                : entry.channel === 'BANK' ? (entry.direction === 'RECEIPT' ? 'bankIn' : 'bankOut')
+                    : entry.direction === 'RECEIPT' ? 'nonCashIn' : 'nonCashOut';
+            total[key] = roundMoney(total[key] + Number(entry.amount));
+        });
+        return total;
+    }, [data.entries]);
+    const closingCash = statement?.status === 'CLOSED' ? Number(statement.closing_cash) : roundMoney(Number(statement?.opening_cash || 0) + totals.cashIn - totals.cashOut);
+    const closingBank = statement?.status === 'CLOSED' ? Number(statement.closing_bank) : roundMoney(Number(statement?.opening_bank || 0) + totals.bankIn - totals.bankOut);
+    const filtered = useMemo(() => data.entries.filter((entry) => {
+        const q = search.trim().toLowerCase();
+        return !q || `${entry.particulars} ${entry.doc_ref} ${entry.account_code} ${entry.cost_code} ${categories[entry.category]}`.toLowerCase().includes(q);
+    }), [data.entries, search]);
+    const grouped = Object.entries(categories).map(([key, label]) => ({ key, label, rows: filtered.filter((entry) => entry.category === key) })).filter((group) => group.rows.length);
+    const canEdit = Boolean(data.can_post && statement?.status === 'OPEN');
+
+    const mutate = async (body: unknown, success: string) => {
+        setBusy(true);
+        try {
+            const response = await fetch('/api/cbs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+            const json = await response.json();
+            if (!response.ok) throw new Error(json.error || 'CBS action failed');
+            toast.success(success);
+            if (body && typeof body === 'object' && 'action' in body && body.action === 'open') setStatementId(json.id);
+            await load();
+            return true;
+        } catch (cause) { toast.error(cause instanceof Error ? cause.message : 'CBS action failed'); return false; }
+        finally { setBusy(false); }
+    };
+    const accountDescription = (entry: Entry) => {
+        const bank = accounts.find(a => a.id === entry.bank_account_id);
+        return bank ? bankLabel(bank) : entry.bank_name;
+    };
+    const exportCsv = () => {
+        if (!statement) return;
+        const columns = ['Date','Category','Description','Document','Account code','Cost code','Bank account','Bank reference','Receipt cash','Receipt bank','Receipt non-cash','Payment cash','Payment bank','Payment non-cash'];
+        const rows = data.entries.map((entry) => [entry.entry_date,categories[entry.category],entry.particulars,entry.doc_ref,entry.account_code,entry.cost_code,accountDescription(entry),entry.bank_reference,
+            ...(['RECEIPT','PAYMENT'] as const).flatMap((direction) => (['CASH','BANK','NON_CASH'] as const).map((channel) =>
+                entry.direction === direction && entry.channel === channel ? String(entry.amount) : ''))]);
+        const csv = [columns, ...rows].map((row) => row.map((cell) => `"${String(cell).replaceAll('"','""')}"`).join(',')).join('\r\n');
+        const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+        link.download = `CBS-${statement.branch_code}-${statement.statement_date}.csv`; link.click(); URL.revokeObjectURL(link.href);
+    };
+
+    return <div className="space-y-5 p-4 md:p-6">
+        {statement && <div className="flex flex-wrap items-center justify-end gap-2">
+                <Badge variant={statement.status === 'CLOSED' ? 'secondary' : 'default'}>{statement.status === 'CLOSED' ? 'Closed' : 'Open'}</Badge>
+                <Button variant="outline" size="sm" onClick={exportCsv}><Download className="mr-2 size-4" />Export CSV</Button>
+                {canEdit && <Button size="sm" onClick={() => setCloseDialog(true)}><LockKeyhole className="mr-2 size-4" />Close CBS</Button>}
+            </div>
+        }
+        <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-48 space-y-1"><Label>Branch</Label><Select value={branch} onValueChange={(value) => { setData(old => ({ ...emptyData, branches: old.branches })); setBranch(value); setStatementId(''); setLoading(true); }}>
+                <SelectTrigger><SelectValue placeholder="Select branch" /></SelectTrigger><SelectContent>{data.branches.map((item) => <SelectItem key={item.code} value={item.code}>{item.code} · {item.name}</SelectItem>)}</SelectContent></Select></div>
+            <div className="min-w-48 space-y-1"><Label>Statement</Label><Select value={statement?.id || ''} onValueChange={setStatementId}>
+                <SelectTrigger><SelectValue placeholder="No statement yet" /></SelectTrigger><SelectContent>{data.statements.map((item) => <SelectItem key={item.id} value={item.id}>#{item.sequence_no} · {displayDate(item.statement_date)} · {item.status.toLowerCase()}</SelectItem>)}</SelectContent></Select></div>
+            {branch && !loading && !error && <BankAccounts key={branch} branch={branch} accounts={accounts} canAdd={data.can_post} onAdded={onAdded} />}
+            {data.can_post && (!statement || statement.status === 'CLOSED' && statement.id === data.statements[0]?.id) && <Button variant="outline" onClick={() => { setDate(today()); setOpenDialog(true); }}><Plus className="mr-2 size-4" />New CBS</Button>}
+        </div>
+        {error && <p role="alert" className="rounded-md border border-destructive/40 p-3 text-sm text-destructive">{error}</p>}
+        {loading ? <p className="text-sm text-muted-foreground">Loading CBS…</p> : !statement ?
+            <div className="border-t py-14 text-center text-sm text-muted-foreground">No CBS exists for this branch. Open the first statement to set its opening cash and bank balances.</div> : <>
+            <div className="border-y py-4">
+                <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2"><div><h2 className="font-semibold">{statement.branch_code} · Statement #{statement.sequence_no}</h2><p className="text-xs text-muted-foreground">CBS date {displayDate(statement.statement_date)}</p></div>
+                    <p className="text-xs text-muted-foreground">{statement.status === 'CLOSED' ? 'This statement is locked. Corrections belong in a later CBS.' : 'Entries may be changed until CBS is closed.'}</p></div>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <BalanceBlock label="Opening cash" value={Number(statement.opening_cash)} />
+                    <BalanceBlock label="Cash receipts / payments" value={`${money(totals.cashIn)} / ${money(totals.cashOut)}`} />
+                    <BalanceBlock label="Closing cash" value={closingCash} strong />
+                    <BalanceBlock label="Opening bank" value={Number(statement.opening_bank)} />
+                    <BalanceBlock label="Bank receipts / payments" value={`${money(totals.bankIn)} / ${money(totals.bankOut)}`} />
+                    <BalanceBlock label="Closing bank" value={closingBank} strong />
+                    <BalanceBlock label="Non-cash receipts / payments" value={`${money(totals.nonCashIn)} / ${money(totals.nonCashOut)}`} />
+                    <BalanceBlock label="Entries" value={data.entries.length} />
+                </div>
+            </div>
+            <Tabs value={tab} onValueChange={setTab}>
+                <div className="flex flex-wrap items-center justify-between gap-3"><TabsList><TabsTrigger value="cbs">CBS</TabsTrigger><TabsTrigger value="bank">Bank details</TabsTrigger></TabsList>
+                    <div className="flex items-center gap-2"><div className="relative"><Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" /><Input className="w-56 pl-9" aria-label="Search CBS rows" placeholder="Search entries" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
+                        {canEdit && <Button onClick={() => { setEditing(null); setEntryDialog(true); }}><Plus className="mr-2 size-4" />Add entry</Button>}</div></div>
+                <TabsContent value="cbs" className="mt-3 overflow-x-auto rounded-md border"><table className="w-full min-w-[1200px] border-collapse text-xs sm:text-sm"><thead className="bg-muted/60 text-left"><tr className="border-b"><th rowSpan={2} className="px-3 py-3">#</th><th rowSpan={2} className="min-w-64 px-3">Description</th><th rowSpan={2} className="px-3">Document no.</th><th colSpan={2} className="border-l px-3 text-center">Accounting codes</th><th colSpan={3} className="border-l px-3 text-center">Receipt</th><th colSpan={3} className="border-l px-3 text-center">Payment</th><th rowSpan={2} className="px-3">Actions</th></tr><tr className="border-b"><th className="border-l px-3 py-2">Account</th><th className="px-3">Cost</th>{['Cash','Bank','Non-cash','Cash','Bank','Non-cash'].map((label, index) => <th key={`${label}-${index}`} className={`${index === 0 || index === 3 ? 'border-l ' : ''}px-3 text-right`}>{label}</th>)}</tr></thead>
+                    <tbody>{grouped.length === 0 && <tr><td colSpan={12} className="px-4 py-10 text-center text-muted-foreground">No matching entries.</td></tr>}
+                        {grouped.map((group) => <FragmentGroup key={group.key} label={group.label} rows={group.rows} all={data.entries} canEdit={canEdit} onEdit={(entry) => { setEditing(entry); setEntryDialog(true); }} onRemove={(entry) => { if (window.confirm(`Remove CBS entry “${entry.particulars}”?`)) void mutate({ action: 'remove', id: entry.id }, 'Entry removed'); }} />)}</tbody>
+                    <tfoot><tr className="border-t-2 bg-muted/30 font-semibold"><td colSpan={5} className="px-3 py-3 text-right">Day total</td>{[totals.cashIn,totals.bankIn,totals.nonCashIn,totals.cashOut,totals.bankOut,totals.nonCashOut].map((value, index) => <td key={index} className="px-3 text-right">{money(value)}</td>)}<td /></tr></tfoot></table></TabsContent>
+                <TabsContent value="bank" className="mt-3 overflow-x-auto rounded-md border"><table className="w-full min-w-[760px] text-sm"><thead className="bg-muted/60"><tr>{['Account code','Bank account','Reference / UTR','Deposit','Withdrawal'].map((label) => <th key={label} className="px-4 py-3 text-left">{label}</th>)}</tr></thead><tbody>{filtered.filter((entry) => entry.channel === 'BANK').map((entry) => <tr key={entry.id} className="border-t"><td className="px-4 py-3">{entry.account_code || '—'}</td><td className="px-4">{accountDescription(entry)}</td><td className="px-4">{entry.bank_reference}</td><td className="px-4">{entry.direction === 'RECEIPT' ? money(entry.amount) : '—'}</td><td className="px-4">{entry.direction === 'PAYMENT' ? money(entry.amount) : '—'}</td></tr>)}{filtered.every((entry) => entry.channel !== 'BANK') && <tr><td colSpan={5} className="px-4 py-10 text-center text-muted-foreground">No bank movements.</td></tr>}</tbody><tfoot><tr className="border-t-2 font-semibold"><td colSpan={3} className="px-4 py-3 text-right">Total</td><td className="px-4">{money(totals.bankIn)}</td><td className="px-4">{money(totals.bankOut)}</td></tr></tfoot></table></TabsContent>
+            </Tabs>
+        </>}
+        {statement && <EntryDialog accounts={accounts} onAdded={onAdded} key={`${editing?.id || 'new'}-${entryDialog}`} open={entryDialog} onOpenChange={setEntryDialog} statement={statement} entry={editing} busy={busy} onSave={async (entry) => { const ok = await mutate({ action: 'save', id: editing?.id, entry }, editing ? 'Entry updated' : 'Entry added'); if (ok) setEntryDialog(false); }} />}
+        <Dialog open={openDialog} onOpenChange={setOpenDialog}><DialogContent><DialogHeader><DialogTitle>Open new CBS</DialogTitle><DialogDescription>{data.statements.length ? 'Opening balances will come from the previous closed CBS.' : 'Set the first opening balances for this branch.'}</DialogDescription></DialogHeader><div className="space-y-4"><div className="space-y-2"><Label>Date</Label><Input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></div>{!data.statements.length && <div className="grid grid-cols-2 gap-3"><div className="space-y-2"><Label>Opening cash</Label><Input type="number" min="0" step="0.01" value={initialCash} onChange={(event) => setInitialCash(event.target.value)} /></div><div className="space-y-2"><Label>Opening bank (all accounts)</Label><Input type="number" step="0.01" value={initialBank} onChange={(event) => setInitialBank(event.target.value)} /></div></div>}<Button disabled={busy || !date} onClick={async () => { const ok = await mutate({ action: 'open', branch_code: branch, statement_date: date, ...(!data.statements.length ? { opening_cash: Number(initialCash), opening_bank: Number(initialBank) } : {}) }, 'CBS opened'); if (ok) setOpenDialog(false); }}>Open CBS</Button></div></DialogContent></Dialog>
+        <Dialog open={closeDialog} onOpenChange={setCloseDialog}><DialogContent><DialogHeader><DialogTitle>Close CBS #{statement?.sequence_no}</DialogTitle><DialogDescription>Closing locks every entry in this statement. The next CBS will open with these balances.</DialogDescription></DialogHeader><div className="grid grid-cols-2 gap-4 border-y py-4"><BalanceBlock label="Closing cash" value={closingCash} strong /><BalanceBlock label="Closing bank" value={closingBank} strong /></div><div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setCloseDialog(false)}>Keep open</Button><Button disabled={busy || closingCash < 0} onClick={async () => { if (!statement) return; const ok = await mutate({ action: 'close', statement_id: statement.id }, 'CBS closed'); if (ok) setCloseDialog(false); }}>Confirm close</Button></div></DialogContent></Dialog>
+    </div>;
+}
+
+function BalanceBlock({ label, value, strong = false }: { label: string; value: number | string; strong?: boolean }) {
+    return <div className="border-l-2 border-muted pl-3"><dt className="text-xs text-muted-foreground">{label}</dt><dd className={`mt-1 tabular-nums ${strong ? 'text-xl font-semibold' : 'font-medium'}`}>{typeof value === 'number' && label !== 'Entries' ? money(value) : value}</dd></div>;
+}
+
+function FragmentGroup({ label, rows, all, canEdit, onEdit, onRemove }: { label: string; rows: Entry[]; all: Entry[]; canEdit: boolean; onEdit: (entry: Entry) => void; onRemove: (entry: Entry) => void }) {
+    return <><tr className="border-y bg-muted/25"><td colSpan={12} className="px-3 py-2 text-xs font-semibold uppercase tracking-wide">{label}</td></tr>{rows.map((entry) => <tr key={entry.id} className="border-b transition-colors hover:bg-muted/30"><td className="px-3 py-3 text-muted-foreground">{all.indexOf(entry) + 1}</td><td className="px-3"><div className="font-medium">{entry.particulars}</div><div className="mt-0.5 text-xs text-muted-foreground">{entry.source_type ? `${sourceLabels[entry.source_type]} · ` : ''}{displayDate(entry.entry_date)}{entry.addition_items?.length || entry.deduction_items?.length ? ` · Base ${money(entry.base_amount)}; +${entry.addition_items?.length || 0} / −${entry.deduction_items?.length || 0} adjustments` : ''}</div></td><td className="px-3">{entry.doc_ref || '—'}</td><td className="border-l px-3">{entry.account_code || '—'}</td><td className="px-3">{entry.cost_code || '—'}</td>{(['RECEIPT','PAYMENT'] as const).flatMap((direction) => (['CASH','BANK','NON_CASH'] as const).map((channel) => <td key={`${direction}-${channel}`} className={`px-3 text-right tabular-nums ${channel === 'CASH' ? 'border-l' : ''}`}>{entry.direction === direction && entry.channel === channel ? money(entry.amount) : '—'}</td>))}<td className="whitespace-nowrap px-2">{canEdit && <><Button aria-label="Edit entry" variant="ghost" size="icon" onClick={() => onEdit(entry)}><Pencil className="size-3.5" /></Button><Button aria-label="Remove entry" variant="ghost" size="icon" onClick={() => onRemove(entry)}><Trash2 className="size-3.5" /></Button></>}</td></tr>)}</>;
+}
+
+function EntryDialog({ accounts, onAdded, open, onOpenChange, statement, entry, busy, onSave }: { accounts: BankAccount[]; onAdded: (account: BankAccount) => void; open: boolean; onOpenChange: (open: boolean) => void; statement: Statement; entry: Entry | null; busy: boolean; onSave: (value: CbsEntryInput) => Promise<void> }) {
+    const [form, setForm] = useState<CbsEntryInput>(entry || blankEntry(statement));
+    const [sourceSearch, setSourceSearch] = useState('');
+    const [sources, setSources] = useState<Source[]>([]);
+    const [sourceError, setSourceError] = useState('');
+    useEffect(() => {
+        if (!open || !form.source_type || sourceSearch.trim().length < 2) { setSources([]); return; }
+        const controller = new AbortController();
+        const timer = window.setTimeout(async () => {
+            try { const params = new URLSearchParams({ branch: statement.branch_code, type: form.source_type!, search: sourceSearch });
+                const response = await fetch(`/api/cbs/sources?${params}`, { signal: controller.signal }); const json = await response.json();
+                if (!response.ok) throw new Error(json.error || 'Search failed'); setSources(json); setSourceError(''); }
+            catch (cause) { if (!controller.signal.aborted) setSourceError(cause instanceof Error ? cause.message : 'Search failed'); }
+        }, 250);
+        return () => { window.clearTimeout(timer); controller.abort(); };
+    }, [form.source_type, sourceSearch, statement.branch_code, open]);
+    const set = <K extends keyof CbsEntryInput>(key: K, value: CbsEntryInput[K]) => setForm((old) => ({ ...old, [key]: value }));
+    const selectedBank = accounts.find(a => a.id === form.bank_account_id);
+    const additions = form.addition_items.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+    const deductions = form.deduction_items.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+    const finalAmount = roundMoney(Number(form.base_amount || 0) + additions - deductions);
+    const sourceLocked = form.source_type === 'PARTY_RECEIPT' || form.source_type === 'LORRY_PAYMENT' || form.source_type === 'BROKER_PAYMENT';
+    return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl"><DialogHeader><DialogTitle>{entry ? 'Edit CBS entry' : 'Add CBS entry'}</DialogTitle><DialogDescription>Enter the amount received or paid. Select a bill, CN or challan to fill in the details automatically.</DialogDescription></DialogHeader>
+        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void onSave({ ...form, bank_account_id: form.channel === "BANK" ? form.bank_account_id : null, amount: finalAmount }); }}>
+            <div className="grid gap-3 min-[380px]:grid-cols-2 md:grid-cols-4">
+                <div className="min-w-0 space-y-2"><Label>Entry type</Label><Select value={form.direction} disabled={Boolean(form.source_id)} onValueChange={(value) => set('direction', value as CbsEntryInput['direction'])}><SelectTrigger className="w-full [&>span]:truncate"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="RECEIPT">Received (+)</SelectItem><SelectItem value="PAYMENT">Paid (−)</SelectItem></SelectContent></Select></div>
+                <div className="min-w-0 space-y-2"><Label>Payment mode</Label><Select value={form.channel} disabled={sourceLocked && Boolean(form.source_id)} onValueChange={(value) => set('channel', value as CbsEntryInput['channel'])}><SelectTrigger className="w-full [&>span]:truncate"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="CASH">Cash</SelectItem><SelectItem value="BANK">Bank</SelectItem><SelectItem value="NON_CASH">Non-cash</SelectItem></SelectContent></Select></div>
+                <div className="min-w-0 space-y-2"><Label>Purpose</Label><Select value={form.category} onValueChange={(value) => set('category', value as CbsEntryInput['category'])}><SelectTrigger className="w-full [&>span]:truncate"><SelectValue /></SelectTrigger><SelectContent>{Object.entries(categories).map(([key, label]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}</SelectContent></Select></div>
+                <div className="min-w-0 space-y-2"><Label>Link to document</Label><Select value={form.source_type || 'MANUAL'} onValueChange={(value) => { setForm((old) => ({ ...old, source_type: value === 'MANUAL' ? null : value as NonNullable<CbsEntryInput['source_type']>, source_id: null, doc_ref: '' })); setSourceSearch(''); }}><SelectTrigger className="w-full [&>span]:truncate"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="MANUAL">Manual entry</SelectItem>{Object.entries(sourceLabels).map(([key, label]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}</SelectContent></Select></div>
+            </div>
+            {form.source_type && <div className="space-y-2"><Label>Find {sourceLabels[form.source_type]}</Label><Input placeholder="Search by number or name" value={sourceSearch} onChange={(event) => setSourceSearch(event.target.value)} /></div>}
+            {sourceError && <p className="text-xs text-destructive">{sourceError}</p>}
+            {sources.length > 0 && <div className="max-h-44 overflow-y-auto rounded-md border">{sources.map((source) => <button key={source.id} type="button" className="flex w-full items-start justify-between gap-4 border-b px-3 py-2 text-left text-sm hover:bg-muted" onClick={() => { setForm((old) => ({ ...old, source_id: source.id, doc_ref: source.ref,
+                particulars: source.label, base_amount: source.amount, amount: source.amount,
+                category: source.type === 'CHALLAN' || source.type === 'BROKER_BILL' || source.type === 'LORRY_PAYMENT' || source.type === 'BROKER_PAYMENT' ? 'LORRY_HIRE' : 'FREIGHT',
+                direction: source.type === 'CHALLAN' || source.type === 'BROKER_BILL' || source.type === 'LORRY_PAYMENT' || source.type === 'BROKER_PAYMENT' ? 'PAYMENT' : 'RECEIPT',
+                channel: source.payment_mode === 'CASH' ? 'CASH' : source.payment_mode === 'ADJUSTMENT' ? 'NON_CASH' : source.payment_mode ? 'BANK' : old.channel,
+                addition_items: ['PARTY_RECEIPT','LORRY_PAYMENT','BROKER_PAYMENT'].includes(source.type) ? [] : old.addition_items,
+                deduction_items: ['PARTY_RECEIPT','LORRY_PAYMENT','BROKER_PAYMENT'].includes(source.type) ? [] : old.deduction_items,
+                bank_reference: source.bank_reference || old.bank_reference,
+                bank_account_id: null, bank_name: source.bank_name || '' })); setSources([]); setSourceSearch(source.ref); }}><span><span className="font-medium">{source.label}</span><span className="block text-xs text-muted-foreground">{source.details}</span></span><span className="whitespace-nowrap tabular-nums">{money(source.amount)}</span></button>)}</div>}
+            {form.source_id && <p className="text-xs text-muted-foreground">Linked document: {sourceLabels[form.source_type!]} · {form.doc_ref}. {['CN', 'BILL', 'BROKER_BILL', 'CHALLAN'].includes(form.source_type!) && 'Also record this payment or receipt in the relevant ledger.'}</p>}
+            <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-2 sm:col-span-2"><Label>What is this entry for? *</Label><Input placeholder={form.direction === 'RECEIPT' ? 'e.g. Freight received from Sharma Traders' : 'e.g. Tea and lunch for office staff'} value={form.particulars} onChange={(event) => set('particulars', event.target.value)} required /></div><div className="space-y-2"><Label>Document no. (optional)</Label><Input placeholder="Bill, CN, challan or voucher no." value={form.doc_ref} onChange={(event) => set('doc_ref', event.target.value)} /></div><div className="space-y-2"><Label>Amount (₹) *</Label><Input type="number" min="0" step="0.01" value={form.base_amount} disabled={sourceLocked && Boolean(form.source_id)} onChange={(event) => set('base_amount', Number(event.target.value))} required /></div></div>
+            <details open={Boolean(entry?.account_code || entry?.cost_code)} className="text-sm">
+                <summary className="cursor-pointer text-muted-foreground">Account and cost codes (optional)</summary>
+                <p className="mt-2 text-xs text-muted-foreground">Use these only if your accounts team has given you codes. The account code identifies the ledger (e.g. freight income). The cost code identifies a specific charge (e.g. unloading). Leave both blank if unsure.</p>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2"><div className="space-y-2"><Label>Account code</Label><Input value={form.account_code} onChange={(event) => set('account_code', event.target.value)} /></div><div className="space-y-2"><Label>Cost code</Label><Input value={form.cost_code} onChange={(event) => set('cost_code', event.target.value)} /></div></div>
+            </details>
+            {!sourceLocked && <div className="grid gap-3 sm:grid-cols-2"><AdjustmentEditor title="Extra charges (+)" items={form.addition_items} onChange={(items) => set('addition_items', items)} /><AdjustmentEditor title="Deductions (−)" items={form.deduction_items} onChange={(items) => set('deduction_items', items)} /></div>}
+            {form.channel === 'BANK' && <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Label>Bank account · {statement.branch_code} *</Label>
+                    <BankAccounts compact branch={statement.branch_code} accounts={accounts} canAdd onAdded={account => {
+                        onAdded(account);
+                        set('bank_account_id', account.id);
+                    }} />
+                </div>
+                <Select value={form.bank_account_id || ''} disabled={!accounts.length} onValueChange={id => set('bank_account_id', id)}>
+                    <SelectTrigger className="w-full [&>span]:truncate"><SelectValue placeholder={accounts.length ? 'Select bank account' : 'Add a bank account first'} /></SelectTrigger>
+                    <SelectContent>{accounts.map(account => <SelectItem key={account.id} value={account.id}>{bankLabel(account)} · {account.ifsc}</SelectItem>)}</SelectContent>
+                </Select>
+                {form.bank_name && !selectedBank && <p className="text-xs">Recorded bank: {form.bank_name}</p>}
+                <div className="space-y-2"><Label>Cheque no., UTR or transaction ID *</Label><Input value={form.bank_reference} onChange={(event) => set('bank_reference', event.target.value)} required /></div></div>}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-y py-3"><div className="flex items-center gap-2 text-sm">{form.direction === 'RECEIPT' ? <ArrowDownLeft className="size-4" /> : <ArrowUpRight className="size-4" />}{form.direction === 'RECEIPT' ? 'Total received' : 'Total paid'}</div><span className="text-xl font-semibold tabular-nums">{money(finalAmount)}</span></div>
+            <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button><Button type="submit" disabled={busy || (form.channel === 'BANK' && !selectedBank) || finalAmount <= 0 || Boolean(form.source_type && !form.source_id)}>{busy ? 'Saving…' : entry ? 'Save changes' : 'Add to CBS'}</Button></div>
+        </form></DialogContent></Dialog>;
+}
+
+function AdjustmentEditor({ title, items, onChange }: { title: string; items: { label: string; amount: number }[]; onChange: (items: { label: string; amount: number }[]) => void }) {
+    return <div className="space-y-2"><div className="flex items-center justify-between"><Label>{title}</Label><Button type="button" size="sm" variant="ghost" disabled={items.length >= 30} onClick={() => onChange([...items, { label: '', amount: 0 }])}><Plus className="mr-1 size-3" />Add</Button></div>{items.map((item, index) => <div key={index} className="flex gap-1"><Input aria-label={`${title} description ${index + 1}`} placeholder="Reason" value={item.label} onChange={(event) => onChange(items.map((value, at) => at === index ? { ...value, label: event.target.value } : value))} required /><Input aria-label={`${title} amount ${index + 1}`} className="w-28" type="number" min="0.01" step="0.01" value={item.amount} onChange={(event) => onChange(items.map((value, at) => at === index ? { ...value, amount: Number(event.target.value) } : value))} required /><Button type="button" size="icon" variant="ghost" aria-label={`Remove ${title.toLowerCase()}`} onClick={() => onChange(items.filter((_, at) => at !== index))}><Trash2 className="size-3" /></Button></div>)}</div>;
+}
