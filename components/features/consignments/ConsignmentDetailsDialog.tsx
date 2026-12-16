@@ -312,10 +312,13 @@ export function ConsignmentDetailsDialog({ isOpen, onClose, consignment, isAdmin
 <head>
 <title>${config.label} - ${c.cn_no}</title>
 <style>
+@font-face { font-family: Tinos; src: url('/fonts/cn/tinos-latin-400-normal.woff2') format('woff2'); font-weight: 400; }
+@font-face { font-family: Tinos; src: url('/fonts/cn/tinos-latin-700-normal.woff2') format('woff2'); font-weight: 700; }
+@font-face { font-family: Arimo; src: url('/fonts/cn/arimo-latin-700-normal.woff2') format('woff2'); font-weight: 700; }
 @page { size: A4 landscape; margin: 5mm; }
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body { background: ${config.paperTint}; }
-body { font-family: "Times New Roman", Georgia, serif; font-size: 11px; color: #111; }
+body { font-family: Tinos, "Times New Roman", serif; font-size: 11px; color: #111; }
 .page { position: relative; background: ${config.paperTint}; width: 274mm; min-height: 189mm; margin: 0 auto; padding: 0 2.5mm 8mm 0; overflow: visible; border: 2.5px solid #1d2f7a; box-sizing: border-box; }
 .row { display: flex; width: 100%; }
 .box { border: 1px solid #1d2f7a; border-radius: 6px; padding: 4px 6px; background: ${config.paperTint}; }
@@ -323,12 +326,12 @@ body { font-family: "Times New Roman", Georgia, serif; font-size: 11px; color: #
 .mini { font-size: 10px; line-height: 1.2; }
 .lbl { font-size: 11px; font-weight: 700; color: ${PDF_HEADER_TITLE_COLOR}; }
 .strong { font-weight: 700; color: #111; }
-.val, .ink, .address-value { font-family: Arial, Helvetica, sans-serif; color: #111; font-weight: 700; letter-spacing: 0.2px; }
+.val, .ink, .address-value { font-family: Arimo, Arial, Helvetica, sans-serif; color: #111; font-weight: 700; letter-spacing: 0.2px; }
 .head-blue { color: ${PDF_HEADER_TITLE_COLOR}; font-weight: 800; }
 .lr-red { color: #cc1a1a; font-weight: 900; font-size: 23px; letter-spacing: 1px; }
 .invoice-no-red { color: #cc1a1a; font-weight: 700; }
 .line { border-bottom: 1px solid #1d2f7a; min-height: 24px; display: flex; align-items: center; }
-.hdr { border-bottom: 2px solid #1d2f7a; padding: 8px 10px 28px; background: ${config.paperTint}; }
+.hdr { border-bottom: 2px solid #1d2f7a; padding: 30px 10px 20px; background: ${config.paperTint}; }
 .logo-box { width: 120px; height: 60px; display:flex; align-items:center; justify-content:center; background:${config.paperTint}; }
 .logo-box img { ${PDF_LOGO_BOX_IMG_CSS} }
 .top-grid { display: grid; grid-template-columns: 1.22fr 1.1fr 1.02fr 0.72fr; gap: 6px; padding: 6px; border-bottom: 1px solid #1d2f7a; align-items: stretch; }
@@ -351,7 +354,7 @@ body { font-family: "Times New Roman", Georgia, serif; font-size: 11px; color: #
 .mid-grid { display:grid; grid-template-columns: 1.8fr 0.58fr 0.82fr; gap: 6px; padding: 6px; border-bottom:1px solid #1d2f7a; }
 .right-stack > div { border-bottom: 1px solid #1d2f7a; padding: 4px 5px; min-height: 28px; }
 .right-stack > div:last-child { border-bottom: none; }
-.main-table-wrap { border: 1.5px solid #1d2f7a; margin: 0; background: ${config.paperTint}; }
+.main-table-wrap { border: 2px solid #1d2f7a; margin: 0; background: ${config.paperTint}; }
 .main-table { width:100%; border-collapse: separate; border-spacing: 0; background: ${config.paperTint}; }
 .main-table th, .main-table td { border-right:1px solid #1d2f7a; border-bottom:1px solid #1d2f7a; background: ${config.paperTint}; }
 .main-table th:last-child, .main-table td:last-child { border-right: none; }
@@ -365,11 +368,11 @@ body { font-family: "Times New Roman", Georgia, serif; font-size: 11px; color: #
 .footer { display:flex; justify-content:space-between; padding:10px 12px; align-items:flex-end; }
 .copy-title { text-align:center; font-size: 24px; font-weight: 800; color:#163082; letter-spacing: 1px; border-bottom: 1px solid #1d2f7a; padding: 0 0 6px; margin: -4px -6px 6px; }
 .address-wrap { padding-top: 2px; }
-.address-line { border-bottom: 1px solid #1d2f7a; min-height: 40px; padding: 5px 8px 10px; display:flex; align-items:flex-end; flex-wrap:wrap; line-height: 1.12; overflow: visible; }
-.address-line.tall { min-height: 50px; padding-top: 7px; padding-bottom: 12px; align-items:center; }
-.address-label { font-size: 13px; color: ${PDF_HEADER_TITLE_COLOR}; margin-right: 8px; flex: 0 0 auto; font-weight: 700; }
-.address-value { font-size: 16px; font-weight: 700; letter-spacing: 0.2px; white-space: normal; word-break: break-word; flex: 1; color: #111; }
-.address-value.small { font-size: 13px; color: #111; }
+.address-line { border-bottom: 1px solid #1d2f7a; min-height: 40px; padding: 5px 8px 10px; display:flex; align-items:flex-end; gap:8px; line-height:1.12; }
+.address-line.tall { min-height: 50px; padding: 7px 8px 12px; align-items:center; }
+.address-label { font-size: 13px; color: ${PDF_HEADER_TITLE_COLOR}; flex:none; font-weight:700; }
+.address-value { flex:1; min-width:0; font-size:16px; overflow-wrap:anywhere; }
+.address-value.small { font-size:13px; }
 .payable-cell { padding-bottom: 8px !important; min-height: 40px; }
 .payable-line { display:flex; gap:8px; align-items:baseline; justify-content:flex-start; flex-wrap:nowrap; margin-top: 7px; }
 .payable-option { display:inline-flex; align-items:baseline; gap:3px; font-size: 11px; line-height: 1; white-space: nowrap; }
@@ -398,7 +401,7 @@ body { font-family: "Times New Roman", Georgia, serif; font-size: 11px; color: #
     overflow: hidden;
     color: ${PDF_HEADER_TITLE_COLOR};
     opacity: 0.07;
-    font-family: Arial, Helvetica, sans-serif;
+    font-family: Arimo, Arial, Helvetica, sans-serif;
     font-size: 7.5px;
     font-weight: 700;
     letter-spacing: 0.6px;
@@ -421,7 +424,7 @@ body { font-family: "Times New Roman", Georgia, serif; font-size: 11px; color: #
         <div class="row" style="gap:10px; align-items:center;">
             <div class="logo-box"><img src="${logoUrl}" alt="VGT Logo" /></div>
             <div style="flex:1; text-align:center;">
-                <div class="head-blue" style="font-size:64px; line-height:1; margin-bottom:40px;">Visakha Golden Transport</div>
+                <div class="head-blue" style="font-size:64px; line-height:1; margin-bottom:26px;">Visakha Golden Transport</div>
                 <div class="strong" style="font-size:18px; margin-bottom:6px;">D.No. 8-19-58/A, Gopal Nagar, Near Bank Colony, Vizianagaram-535003 (A.P.)</div>
                 <div style="font-size:16px;">Cell : 9392223404, Website : https://visakhagolden.com, Email : support@visakhagolden.com</div>
             </div>
@@ -628,7 +631,7 @@ body { font-family: "Times New Roman", Georgia, serif; font-size: 11px; color: #
             })
         );
 
-        await new Promise((resolve) => setTimeout(resolve, 400));
+        await doc.fonts.ready;
 
         if (mode === 'print') {
             iframe.contentWindow?.focus();
@@ -637,7 +640,6 @@ body { font-family: "Times New Roman", Georgia, serif; font-size: 11px; color: #
         }
 
         const page = doc.querySelector('.page') as HTMLElement | null;
-        const tableWrap = doc.querySelector('.main-table-wrap') as HTMLElement | null;
         if (!page) return;
 
         const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
@@ -671,21 +673,10 @@ body { font-family: "Times New Roman", Georgia, serif; font-size: 11px; color: #
             showCancel: Boolean(c.cancel_cn),
         });
 
-        // Outer frame + table frame drawn last so edges stay visible
+        // Keep the table border in the canvas so it stays aligned with the text.
         pdf.setDrawColor(29, 47, 122);
         pdf.setLineWidth(0.55);
         pdf.rect(drawX + 0.3, drawY + 0.3, drawW - 0.6, drawH - 0.6);
-
-        if (tableWrap) {
-            const pageRect = page.getBoundingClientRect();
-            const tableRect = tableWrap.getBoundingClientRect();
-            const x = drawX + ((tableRect.left - pageRect.left) / pageRect.width) * drawW;
-            const y = drawY + ((tableRect.top - pageRect.top) / pageRect.height) * drawH;
-            const w = (tableRect.width / pageRect.width) * drawW;
-            const h = (tableRect.height / pageRect.height) * drawH;
-            pdf.setLineWidth(0.4);
-            pdf.rect(x + 0.2, y + 0.2, Math.max(0, w - 0.4), Math.max(0, h - 0.4));
-        }
 
         const safeCopyLabel = config.label.toLowerCase().replace(/\s+/g, '-');
         const safeCn = String(c.cn_no || 'cns').replace(/[^a-zA-Z0-9-_]/g, '');
