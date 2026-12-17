@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import { requireAuthz } from '@/lib/server/requireAuthz';
 import { fetchAllRows } from '@/lib/server/fetchAllRows';
@@ -45,13 +46,15 @@ export async function POST(request: Request) {
     if (!auth.ok) return auth.response;
     let body: unknown;
     try { body = await request.json(); } catch { return NextResponse.json({ error: 'Invalid payment data' }, { status: 400 }); }
+    const posting = z.object({ statement_id: z.uuid(), bank_account_id: z.uuid().nullable() }).safeParse(body);
+    if (!posting.success) return NextResponse.json({ error: 'Select an open CBS and payment account' }, { status: 400 });
     const parsed = lorryHirePaymentSchema.safeParse(body);
     if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message }, { status: 400 });
     const { data: challan, error: lookupError } = await auth.supabase.from('challans').select('origin_branch_code').eq('id', parsed.data.challan_id).single();
     if (lookupError || !challan) return NextResponse.json({ error: 'Challan not found' }, { status: 404 });
     const forbidden = auth.forbidIfForeignBranch(challan.origin_branch_code);
     if (forbidden) return forbidden;
-    const { data, error } = await auth.supabase.from('lorry_hire_payments').insert({ ...parsed.data, branch_code: challan.origin_branch_code, created_by: auth.user.id }).select().single();
+    const { data, error } = await auth.supabase.rpc('cbs_pay_lorry', { p: parsed.data, p_statement: posting.data.statement_id, p_bank: posting.data.bank_account_id });
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     return NextResponse.json(data, { status: 201 });
 }

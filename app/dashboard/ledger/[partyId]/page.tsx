@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, use, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useMemo, use, useCallback } from 'react';
 import Link from 'next/link';
+import { PartyCbsActivity } from '@/components/features/ledger/PartyCbsActivity';
 import { format } from 'date-fns';
 import {
     applyLedgerCnsFilter,
@@ -40,7 +41,7 @@ import {
     type BillingVehicleCancelItem,
 } from '@/lib/billingVehicleCancel';
 import { compareBillsBySerialDesc } from '@/lib/ledgerUi';
-import { parseMoney, roundMoney } from '@/lib/money';
+import { parseMoney, roundMoney, formatMoney } from '@/lib/money';
 import { normalizeCnKey } from '@/lib/utils/cnKey';
 import { makeInvalidCoveredCnStub } from '@/lib/utils/invalidCoveredCn';
 
@@ -119,10 +120,13 @@ interface PaymentBillAllocation {
     billing_record_id: string;
     settled_amount: number;
     received_amount: number;
+    advance_amount?: number;
     deduction_items?: PaymentDeductionItem[];
 }
 
 interface PaymentReceipt {
+    cbs_statement_id?: string;
+    cbs_voucher_no?: string;
     id: string; receipt_date: string; amount: number;
     actual_received_amount?: number;
     payment_mode: string; reference_no?: string; bank_name?: string;
@@ -135,7 +139,7 @@ interface PaymentReceipt {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const fmt = (n: number) =>
-    new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(roundMoney(n || 0));
+    formatMoney(n);
 
 const fmtDate = (d?: string | null) => {
     if (!d) return '—';
@@ -302,14 +306,6 @@ const getFinancialYearDateRange = (financialYearStart: number) => {
     };
 };
 
-const isWithinDateRange = (value: string | undefined | null, from: string, to: string) => {
-    const normalized = value?.slice(0, 10) || '';
-    if (!normalized) return false;
-    if (from && normalized < from) return false;
-    if (to && normalized > to) return false;
-    return true;
-};
-
 // ─── KPI Card ─────────────────────────────────────────────────────────────────
 
 function KpiCard({
@@ -364,10 +360,6 @@ function LedgerReportDownloadDialog({
     onDownload: (filter: LedgerCnsFilter) => Promise<void>;
 }) {
     const [filter, setFilter] = useState<LedgerCnsFilter>('all');
-
-    useEffect(() => {
-        if (open) setFilter('all');
-    }, [open]);
 
     const counts = useMemo(() => {
         if (!reportPayload) {
@@ -523,7 +515,7 @@ export default function PartyLedgerPage({ params }: { params: Promise<{ partyId:
     const [billingDateTo, setBillingDateTo] = useState('');
     const [isDownloadingReport, setIsDownloadingReport] = useState(false);
     const [showLedgerDownloadDialog, setShowLedgerDownloadDialog] = useState(false);
-    const [activeTab, setActiveTab] = useState<'cns' | 'billing' | 'payments' | 'monthly' | 'vehicle-cancellations'>('cns');
+    const [activeTab, setActiveTab] = useState<'cns' | 'billing' | 'payments' | 'cbs' | 'monthly' | 'vehicle-cancellations'>('cns');
     const [cnsBillFilter, setCnsBillFilter] = useState<'all' | 'billed' | 'unbilled'>('all');
 
     const handleKpiClick = (kpi: 'cns' | 'billed' | 'unbilled' | 'paid' | 'outstanding') => {
@@ -693,7 +685,7 @@ export default function PartyLedgerPage({ params }: { params: Promise<{ partyId:
             const m = b.billing_date?.slice(0, 7) || 'unknown';
             if (!map[m]) map[m] = { month: m, cns_count: 0, cns_amount: 0, billed: 0, cn_billed: 0, paid: 0 };
             map[m].billed += parseFloat(String(b.amount)) || 0;
-            map[m].cn_billed += parseFloat(String(b.cn_total_amount ?? b.amount)) || 0;
+            map[m].cn_billed += parseFloat(String(b.cn_total_amount == null ? b.amount : b.cn_total_amount)) || 0;
         });
 
         data.payment_receipts.forEach(p => {
@@ -798,7 +790,7 @@ export default function PartyLedgerPage({ params }: { params: Promise<{ partyId:
             const bills = new Map<string, { billed: number; paid: number }>();
             cnsRows.forEach((row, index) => {
                 if (row.billStatus !== 'BILLED') return;
-                const refKey = String(row.billedOnBill ?? '').trim();
+                const refKey = String(row.billedOnBill == null ? '' : row.billedOnBill).trim();
                 const dedupKey = refKey || `__row_${index}`;
                 if (bills.has(dedupKey)) return;
                 bills.set(dedupKey, {
@@ -862,7 +854,7 @@ export default function PartyLedgerPage({ params }: { params: Promise<{ partyId:
                 : (record.related_billing_record_ids || [])
                     .map((id) => billingLookup.get(id)?.bill_ref_no || billingLookup.get(id)?.id.slice(0, 8).toUpperCase() || '—')
                     .join(', ')) || '—',
-            amount: roundMoney(parseMoney(record.actual_received_amount ?? record.amount)),
+            amount: roundMoney(parseMoney(record.cbs_statement_id ? record.amount : (record.actual_received_amount == null ? record.amount : record.actual_received_amount))),
             status: record.status,
         }));
         const billedRows = cnsRows.filter((record) => record.billStatus === 'BILLED');
@@ -1260,7 +1252,7 @@ export default function PartyLedgerPage({ params }: { params: Promise<{ partyId:
                     <KpiCard
                         label="Total Billed"
                         value={`₹${fmt(summary.total_billed)}`}
-                        sub={`${summary.total_bills_count ?? 0} bills`}
+                        sub={`${summary.total_bills_count || 0} bills`}
                         icon={TrendingUp}
                         iconBg="bg-emerald-50"
                         iconActiveBg="bg-emerald-500"
@@ -1274,10 +1266,10 @@ export default function PartyLedgerPage({ params }: { params: Promise<{ partyId:
                         label="Unbilled Amount"
                         value={`₹${fmt(summary.unbilled_amount)}`}
                         sub={
-                            (summary.overbilled_amount ?? 0) > 0
-                                ? `Overbilled ₹${fmt(summary.overbilled_amount ?? 0)}`
-                                : (summary.total_extra_amount ?? 0) > 0
-                                    ? `Extra on bills ₹${fmt(summary.total_extra_amount ?? 0)}`
+                            (summary.overbilled_amount || 0) > 0
+                                ? `Overbilled ₹${fmt(summary.overbilled_amount || 0)}`
+                                : (summary.total_extra_amount || 0) > 0
+                                    ? `Extra on bills ₹${fmt(summary.total_extra_amount || 0)}`
                                     : undefined
                         }
                         icon={AlertCircle}
@@ -1458,6 +1450,7 @@ export default function PartyLedgerPage({ params }: { params: Promise<{ partyId:
                             <TabsTrigger value="payments" className="text-xs data-[state=active]:bg-primary data-[state=active]:text-white gap-1.5">
                                 <CreditCard className="h-3.5 w-3.5" /> Payments ({data.payment_receipts.length})
                             </TabsTrigger>
+                            <TabsTrigger value="cbs" className="text-xs">CBS &amp; advances</TabsTrigger>
                             <TabsTrigger value="monthly" className="text-xs data-[state=active]:bg-primary data-[state=active]:text-white gap-1.5">
                                 <Building2 className="h-3.5 w-3.5" /> Monthly Summary
                             </TabsTrigger>
@@ -1531,7 +1524,7 @@ export default function PartyLedgerPage({ params }: { params: Promise<{ partyId:
                                                         {c.delivery_point || c.dest_branch || '—'}
                                                     </TableCell>
                                                     <TableCell className="text-center text-xs">
-                                                        {c.is_loose ? 'LOOSE' : (c.total_qty ?? c.no_of_pkg ?? 0)}
+                                                        {c.is_loose ? 'LOOSE' : (c.total_qty == null ? (c.no_of_pkg || 0) : c.total_qty)}
                                                     </TableCell>
                                                     <TableCell className="text-right text-xs font-mono">
                                                         {(c.actual_weight || 0).toFixed(1)} {c.load_unit || 'KG'}
@@ -1779,6 +1772,7 @@ export default function PartyLedgerPage({ params }: { params: Promise<{ partyId:
                     </TabsContent>
 
                     {/* ── Tab 3: Payments ── */}
+                    <TabsContent value="cbs"><PartyCbsActivity partyId={partyId} /></TabsContent>
                     <TabsContent value="payments" className="mt-0">
                         <Card className="border-none shadow-md bg-white">
                             <CardHeader className="flex flex-row items-center justify-between py-3 px-6 border-b">
@@ -1819,7 +1813,9 @@ export default function PartyLedgerPage({ params }: { params: Promise<{ partyId:
                                         ) : (
                                             data.payment_receipts.map(p => (
                                                 <TableRow key={p.id} className="transition-colors border-b last:border-0">
-                                                    <TableCell className="text-xs whitespace-nowrap">{fmtDate(p.receipt_date)}</TableCell>
+                                                    <TableCell className="text-xs whitespace-nowrap">{fmtDate(p.receipt_date)}
+                                                        {p.cbs_voucher_no && <div className="font-mono text-primary">{p.cbs_voucher_no}</div>}
+                                                    </TableCell>
                                                     <TableCell>
                                                         <Badge variant="outline" className={`text-[9px] px-1.5 py-0 h-4 ${MODE_BADGE[p.payment_mode] || ''}`}>
                                                             {p.payment_mode}
@@ -1839,6 +1835,9 @@ export default function PartyLedgerPage({ params }: { params: Promise<{ partyId:
                                                                             <div className="mt-1 text-[11px]">
                                                                                 Settled ₹{fmt(parseMoney(allocation.settled_amount))} • Received ₹{fmt(parseMoney(allocation.received_amount))}
                                                                             </div>
+                                                                            {Number(allocation.advance_amount || 0) > 0 && (
+                                                                                <div className="text-[11px] text-muted-foreground">Advance applied ₹{fmt(Number(allocation.advance_amount))}</div>
+                                                                            )}
                                                                             {deductionTotal > 0 && (
                                                                                 <>
                                                                                     <div className="mt-1 text-[11px] text-amber-700">
@@ -1872,7 +1871,7 @@ export default function PartyLedgerPage({ params }: { params: Promise<{ partyId:
                                                     <TableCell className="text-right font-black text-xs text-indigo-700 font-mono">
                                                         <div>₹{fmt(p.amount)}</div>
                                                         <div className="text-[11px] font-semibold text-slate-600">
-                                                            Rec ₹{fmt(parseMoney(p.actual_received_amount ?? p.amount))}
+                                                            Rec ₹{fmt(parseMoney(p.actual_received_amount == null ? p.amount : p.actual_received_amount))}
                                                         </div>
                                                     </TableCell>
                                                     <TableCell>
@@ -1883,6 +1882,7 @@ export default function PartyLedgerPage({ params }: { params: Promise<{ partyId:
                                                     </TableCell>
                                                     {isAdmin && (
                                                         <TableCell className="text-right">
+                                                            {p.cbs_statement_id ? <span className="text-xs text-muted-foreground">Linked to CBS</span> : (
                                                             <div className="flex items-center justify-end gap-1">
                                                                 <Button
                                                                     size="sm"
@@ -1917,6 +1917,7 @@ export default function PartyLedgerPage({ params }: { params: Promise<{ partyId:
                                                                     Delete
                                                                 </Button>
                                                             </div>
+                                                            )}
                                                         </TableCell>
                                                     )}
                                                 </TableRow>
@@ -2111,6 +2112,7 @@ export default function PartyLedgerPage({ params }: { params: Promise<{ partyId:
                 />
             )}
             <LedgerReportDownloadDialog
+                key={String(showLedgerDownloadDialog)}
                 open={showLedgerDownloadDialog}
                 onClose={() => setShowLedgerDownloadDialog(false)}
                 reportPayload={buildLedgerDownloadPayload()}

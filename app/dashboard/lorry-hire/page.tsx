@@ -1,5 +1,9 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
+import { DatePicker } from '@/components/ui/date-picker';
+import { formatMoney } from '@/lib/money';
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -31,9 +35,13 @@ const fmtDate = (value?: string | null) => {
     return `${date}/${month}/${year}`;
 };
 
-const money = (v: number) => Number(v || 0).toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
+const money = (v: number) => `₹${formatMoney(v)}`;
 
 export default function LorryHirePage() {
+    const router = useRouter();
+    const [from, setFrom] = useState('');
+    const [to, setTo] = useState('');
+    const [branchFilter, setBranchFilter] = useState('all');
     const [data, setData] = useState<LorryHireData>({ challans: [], payments: [], can_pay: false });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -65,6 +73,10 @@ export default function LorryHirePage() {
     }, []);
 
     useEffect(() => { void load(); }, [load]);
+    useEffect(() => {
+        const branch = new URLSearchParams(window.location.search).get('branch');
+        if (branch) setBranchFilter(branch);
+    }, []);
 
     useEffect(() => {
         void fetch('/api/auth/me')
@@ -79,13 +91,14 @@ export default function LorryHirePage() {
     const selected = data.challans.find((ch) => ch.id === selectedId);
     const filtered = useMemo(() => {
         const query = search.trim().toLowerCase();
-        if (!query) return data.challans;
         return data.challans.filter((ch) =>
+            (branchFilter === 'all' || ch.origin_branch_code === branchFilter) &&
+            (!from || ch.date_from.slice(0,10) >= from) && (!to || ch.date_from.slice(0,10) <= to) &&
             `${ch.challan_no} ${ch.vehicle_no} ${ch.owner_name || ''} ${ch.broker_name || ''} ${ch.origin_branch_code} ${(ch.linked_cn_nos || []).join(' ')}`
                 .toLowerCase()
                 .includes(query),
         );
-    }, [data.challans, search]);
+    }, [data.challans, search, branchFilter, from, to]);
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / rowsPerPage));
     const page = Math.min(currentPage, totalPages);
@@ -94,7 +107,7 @@ export default function LorryHirePage() {
 
     useEffect(() => {
         setCurrentPage(1);
-    }, [search, rowsPerPage]);
+    }, [search, rowsPerPage, branchFilter, from, to]);
 
     const pageNumbers = useMemo(() => {
         const pages: number[] = [];
@@ -107,6 +120,10 @@ export default function LorryHirePage() {
     }, [page, totalPages]);
 
     const selectChallan = (challan: LorryHireChallan, tab: 'advance' | 'balance' | 'payments') => {
+        if (tab !== 'payments') {
+            router.push('/dashboard/lorry-hire/' + challan.id + '/payment?type=' + tab);
+            return;
+        }
         setSelectedId(challan.id);
         setPayTab(tab);
         setIsPaymentDialogOpen(true);
@@ -128,7 +145,20 @@ export default function LorryHirePage() {
     };
 
     return (
-        <div className="space-y-6 p-4 md:p-6">
+        <div className="space-y-3 p-3">
+            <div className="text-xs text-muted-foreground">Finance &amp; Accounts / CBS / Lorry hire</div>
+            <h1 className="text-lg font-semibold">Lorry hire payments</h1>
+            <div className="flex flex-wrap items-end gap-2">
+                <Select value={branchFilter} onValueChange={setBranchFilter}>
+                    <SelectTrigger className="w-48"><SelectValue placeholder="Branch" /></SelectTrigger>
+                    <SelectContent><SelectItem value="all">All available branches</SelectItem>
+                        {Array.from(new Set(data.challans.map((c) => c.origin_branch_code))).map((b) => <SelectItem key={b} value={b}>{b}</SelectItem>)}
+                    </SelectContent>
+                </Select>
+                <DatePicker value={from} onChange={setFrom} placeholder="Challan date from" />
+                <DatePicker value={to} onChange={setTo} placeholder="Challan date to" />
+                <Button variant="outline" onClick={() => { setFrom(''); setTo(''); setSearch(''); setBranchFilter('all'); }}>Reset</Button>
+            </div>
             {error && <p role="alert" className="rounded-md border border-destructive p-3 text-destructive">{error}</p>}
             <Input
                 aria-label="Search challans or lorries"

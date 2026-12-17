@@ -43,7 +43,7 @@ export async function GET(request: Request) {
         if (error) return NextResponse.json({ error: error.message }, { status: 500 });
         return respond((data || []).map((row) => ({ id: row.id, type, ref: row.cn_no,
             label: `${row.cn_no} · ${row.consignor_name || row.consignee_name || 'CN'}`,
-            amount: Number(row.total_freight || 0), details: `Basic freight ₹${formatMoney(row.basic_freight || 0)}; total freight ₹${formatMoney(row.total_freight || 0)}; advance ₹${formatMoney(row.advance_amount || 0)}; balance ₹${formatMoney(row.balance_amount || 0)}` })));
+            amount: Number(row.total_freight || 0), details: `Basic freight ₹${formatMoney(row.basic_freight || 0)}; total freight ₹${formatMoney(row.total_freight || 0)}; advance ₹${formatMoney(row.advance_amount || 0)}; original CN balance before receipts ₹${formatMoney(row.balance_amount || 0)}` })));
     }
     if (type === 'BILL') {
         const { data, error } = await auth.supabase.from('party_billing_records')
@@ -75,7 +75,7 @@ export async function GET(request: Request) {
     if (type === 'PARTY_RECEIPT') {
         const { data, error } = await auth.supabase.from('party_payment_receipts')
             .select('id,receipt_date,amount,actual_received_amount,payment_mode,reference_no,bank_name,narration,status')
-            .eq('branch_code', branch).eq('status', 'ACTIVE').in('id', ids);
+            .eq('branch_code', branch).eq('status', 'ACTIVE').in('id', ids).is('cbs_statement_id', null);
         if (error) return NextResponse.json({ error: error.message }, { status: 500 });
         return respond((data || []).map((row) => ({ id: row.id, type,
             ref: row.reference_no || row.id.slice(0, 8), label: `${row.reference_no || 'Receipt'} · ${row.receipt_date} · ${row.narration || ''}`,

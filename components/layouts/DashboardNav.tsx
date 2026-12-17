@@ -160,8 +160,8 @@ export default function DashboardNav() {
                 {
                     title: 'CBS',
                     items: [
+                        { title: 'CBS Entry', href: '/dashboard/cbs/entry' },
                         { title: 'CBS Posting', href: '/dashboard/cbs' },
-                        { title: 'Lorry Hire CBS', href: '/dashboard/lorry-hire' },
                     ]
                 },
                 {

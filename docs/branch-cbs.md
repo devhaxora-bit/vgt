@@ -25,3 +25,28 @@ The visible figures confirm the balance arithmetic: cash ₹99,558.19 + receipts
 ## Deployment and data limits
 
 Apply `supabase/migrations/20261211000100_branch_cbs.sql` followed by `supabase/migrations/20261215000100_cbs_bank_accounts.sql`, `supabase/migrations/20261215000200_cbs_account_openings.sql` and `supabase/migrations/20261215000300_cbs_source_search.sql` before opening the page. Existing transactions are **not** backfilled or posted automatically. Operators must link existing payment vouchers or add documented manual entries, and reconcile the first opening balances before use. Add accounts under Bank accounts for each branch. Bank entries require a matching branch account. Choose cash in hand, an individual bank account or a non-cash adjustment when posting. Use Set opening balances to split a nonzero combined opening across accounts once. Until then, individual bank movements are visible but individual balances are unknown. After allocation, each account carries forward separately and new accounts start at zero. Posting a CBS row linked to a CN, bill or challan does not create a payment in the party or broker ledger; create the payment voucher in its existing workflow and link that voucher when available. Reversals after a CBS has closed require an explicit correcting movement in a later CBS.
+
+## CBS Entry
+
+Apply `supabase/migrations/20261216000100_cbs_money_receipts.sql` after the source search migration. The Finance menu has separate entry and posting pages.
+
+- Open Money Receipt Entry to search branch receipts, export the filtered list or collect against up to 50 CNs or bills for one party. A receipt can include CNs and bills for one party. Its saved charge amounts determine the collection.
+- Review the freight breakdown and enter the amount received for each document in whole rupees. Choose branch cash or a branch bank account. A bank transaction needs a reference unique to that account.
+- Saving assigns one MR number, stores the document details and records one CBS line per document in the same transaction. MR lines are locked as a group against individual changes. Use a documented correction for mistakes.
+- CN outstanding deducts advances and CBS collections. Bill outstanding deducts settled ledger allocations, direct CBS bill receipts and CBS collections on covered CNs. Use the receipt only for new collections. Avoid entering the same payment separately in the party ledger and CBS. After the CBS ledger bridge migration, the MR writes its linked party ledger receipt and allocations in the same transaction. Mirrored CBS entries are excluded from the second settlement count.
+- On Account Entry records a CBS advance with a party code and a stable ADV number. Lorry Hire Entry saves a hire voucher and CBS payment atomically. Voucher Entry defaults to an office expense.
+
+
+## Shared party ledger settlement
+
+Apply `20261217000500_cbs_party_ledger_bridge.sql` after the earlier receipt, adjustment and lorry hire migrations. Money receipts create linked `party_payment_receipts` records. Standalone advance allocations create linked adjustment receipts with zero new cash received. Allocation rows generated underneath an MR do not create a second ledger receipt.
+
+Bill outstanding and the existing ledger use these canonical allocations. Earlier CN collections are linked when a later bill covers the CN. Collections above the bill settlement balance remain party credit. Advance allocation above the target document balance is rejected. The existing on-account advance balance remains separate until applied.
+
+The Payments tab shows the source voucher number. CBS & advances shows all-time collection/adjustment sources, numbered advances, used and unused advance, and links to the exact CBS statement. Date filters on the ordinary ledger do not filter this explicitly labelled source-history tab.
+
+Linked ledger receipts cannot be edited, reversed or reassigned independently of their CBS source, including after CBS closure. Posting a generated ledger receipt to CBS a second time is rejected. Legacy ledger collections lock the same party account before validating their bill allocations.
+
+The migration links existing CBS receipts and allocations without creating extra cash/bank entries. It halts when a historical CBS receipt has the same party, date and amount as an unlinked active legacy receipt, so an ambiguous duplicate cannot silently be imported. This check detects a possible overlap and does not prove whether two similar receipts represent the same payment.
+
+Validated in Dev with the existing MR-1 collection and a disposable PostgreSQL test covering collection, advance usage, standalone adjustment, later bill linkage, excessive allocations and duplicate posting. The authenticated local browser showed the ledger paid/outstanding figures, source voucher and exact linked branch statement.

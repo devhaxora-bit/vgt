@@ -25,12 +25,15 @@ export async function POST(
 
     const { data: receipt } = await supabase
         .from('party_payment_receipts')
-        .select('id, status, branch_code')
+        .select('cbs_statement_id, id, status, branch_code')
         .eq('id', receiptId)
         .eq('party_id', partyId)
         .single();
 
     if (!receipt) return NextResponse.json({ error: 'Receipt not found' }, { status: 404 });
+    if (receipt.cbs_statement_id) {
+        return NextResponse.json({ error: 'This receipt is linked to CBS. Correct its source voucher instead.' }, { status: 409 });
+    }
     const forbiddenRecord = auth.forbidIfForeignBranch(receipt.branch_code);
     if (forbiddenRecord) return forbiddenRecord;
     if (receipt.status === 'REVERSED') return NextResponse.json({ error: 'Receipt is already reversed' }, { status: 400 });
