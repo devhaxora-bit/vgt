@@ -101,18 +101,7 @@ export default function DashboardNav() {
                     title: 'Booking',
                     items: [
                         { title: 'CNS Entry', href: '/dashboard/consignments' },
-                        { title: 'Local Booking', href: '#' },
-                        { title: 'Import Booking', href: '#' },
-                        { title: 'Export Booking', href: '#' },
-                    ]
-                },
-                {
-                    title: 'Dispatch',
-                    items: [
-                        { title: 'Manifest Generation', href: '#' },
                         { title: 'Challan Entry', href: '/dashboard/challans' },
-                        { title: 'Vehicle Placement', href: '#' },
-                        { title: 'Trip Sheet', href: '#' },
                     ]
                 },
                 {
@@ -266,14 +255,14 @@ export default function DashboardNav() {
     return (
         <div className="flex flex-col w-full z-50 sticky top-0 backdrop-blur-md bg-background/80 border-b">
             {/* Main Navigation Bar */}
-            <div className="flex items-center justify-between px-4 md:px-6 h-14 md:h-16 w-full max-w-[1920px] mx-auto">
+            <div className="flex items-center justify-between px-4 md:px-6 h-[30px] w-full max-w-[1920px] mx-auto">
                 {/* Logo Area */}
                 <Link
                     href="/dashboard"
                     className="flex items-center gap-2 md:gap-3 min-w-0"
                     aria-label="Visakha Golden Transport dashboard"
                 >
-                    <span className="relative h-9 w-[72px] md:h-10 md:w-[88px] shrink-0">
+                    <span className="relative h-6 w-[54px] shrink-0">
                         <Image
                             src="/images/vgt-logo-navy-transparent.png"
                             alt="Visakha Golden Transport"
@@ -284,25 +273,23 @@ export default function DashboardNav() {
                         />
                     </span>
                     <span className="hidden sm:flex flex-col leading-tight min-w-0">
-                        <span className="text-sm md:text-base font-bold text-foreground tracking-tight truncate">
+                        <span className="text-xs font-bold text-foreground tracking-tight truncate">
                             Visakha Golden Transport
                         </span>
-                        <span className="text-[10px] md:text-xs text-muted-foreground font-medium">
-                            Transport Management
-                        </span>
+
                     </span>
                 </Link>
 
                 {/* Desktop Navigation */}
-                <NavigationMenu className="hidden md:flex">
+                <NavigationMenu className="hidden xl:flex">
                     <NavigationMenuList className="gap-1">
                         {filteredNavItems.map((item) => (
                             <NavigationMenuItem key={item.title}>
-                                <NavigationMenuTrigger className="bg-transparent hover:bg-muted data-[state=open]:bg-muted text-muted-foreground hover:text-foreground">
+                                <NavigationMenuTrigger className="h-7 px-2 py-0 text-xs bg-transparent hover:bg-muted data-[state=open]:bg-muted text-muted-foreground hover:text-foreground">
                                     {item.title}
                                 </NavigationMenuTrigger>
                                 <NavigationMenuContent>
-                                    <div className="grid w-[600px] gap-3 p-4 md:w-[600px] md:grid-cols-2 lg:w-[700px] lg:grid-cols-3 bg-popover/50 backdrop-blur-xl">
+                                    <div className={`grid gap-3 p-4 bg-popover ${item.content.length === 2 ? 'w-[440px] grid-cols-2' : 'w-[700px] grid-cols-3'}`}>
                                         {item.content.map((section) => (
                                             <div key={section.title} className="space-y-3">
                                                 <h4 className="font-semibold text-sm leading-none text-foreground flex items-center gap-2">
@@ -337,7 +324,7 @@ export default function DashboardNav() {
                     {/* Mobile Menu */}
                     <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
                         <SheetTrigger asChild>
-                            <Button variant="ghost" size="icon" className="md:hidden">
+                            <Button variant="ghost" size="icon" className="xl:hidden size-7" aria-label="Open navigation">
                                 <Menu className="h-5 w-5" />
                             </Button>
                         </SheetTrigger>
@@ -420,28 +407,29 @@ export default function DashboardNav() {
                         </SheetContent>
                     </Sheet>
 
-                    <Button variant="ghost" size="icon" onClick={handleLogout} className="hidden md:flex text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors">
+                    <Button variant="ghost" size="icon" onClick={handleLogout} className="hidden xl:flex size-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors">
                         <LogOut className="h-5 w-5" />
                     </Button>
                 </div>
             </div>
 
             {/* Info Bar - Secondary Navigation */}
-            <div className="bg-muted/50 border-t border-b px-4 md:px-6 py-2 text-xs font-medium text-muted-foreground backdrop-blur-sm">
+            <div className="bg-muted/50 border-t border-b px-4 md:px-6 py-0.5 text-xs font-medium text-muted-foreground backdrop-blur-sm">
                 <div className="max-w-[1920px] mx-auto flex items-center justify-between">
                     <div className="flex items-center gap-4 md:gap-6">
                         <div className="flex items-center gap-2 text-primary">
                             <LayoutDashboard className="h-3.5 w-3.5" />
-                            <span className="hidden sm:inline">Welcome to Visakha Golden Transport</span>
+                            <span className="hidden sm:inline xl:hidden">Dashboard</span>
+                            <span className="hidden xl:inline">Welcome to Visakha Golden Transport</span>
                         </div>
-                        <div className="hidden sm:flex items-center gap-2">
+                        <div className="hidden xl:flex items-center gap-2">
                             <Users className="h-3.5 w-3.5" />
                             <span>{user?.role}</span>
                         </div>
                     </div>
 
                     <div className="flex items-center gap-3 md:gap-6">
-                        <div className="hidden sm:flex items-center gap-2">
+                        <div className="hidden xl:flex items-center gap-2">
                             <Avatar className="h-5 w-5 border border-border">
                                 <AvatarImage src="" />
                                 <AvatarFallback className="text-[9px] bg-primary text-primary-foreground">
@@ -451,9 +439,9 @@ export default function DashboardNav() {
                             <span className="hidden lg:inline">{user?.employee_code} - {user?.full_name}</span>
                             <span className="lg:hidden">{user?.employee_code}</span>
                         </div>
-                        <div className="flex items-center gap-2" title={user?.branch_code ? formatBranchLabel(user.branch_code, user.branch_name) : 'All Branches'}>
+                        <div className="flex min-w-0 max-w-[45vw] items-center gap-2" title={user?.branch_code ? formatBranchLabel(user.branch_code, user.branch_name) : 'All Branches'}>
                             <MapPin className="h-3.5 w-3.5" />
-                            <span>
+                            <span className="truncate">
                                 {user?.branch_code
                                     ? (user.branch_name
                                         ? `${user.branch_code} — ${user.branch_name}`

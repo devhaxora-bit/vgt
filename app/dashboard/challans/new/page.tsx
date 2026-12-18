@@ -5,9 +5,10 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
     ArrowLeft, Save, RotateCcw, FileText, Truck, Users,
-    Shield, CreditCard, Info, Link2, Download
+    CreditCard, Info, Link2
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -21,7 +22,7 @@ import { useDebounce } from '@/hooks/use-debounce';
 import { LinkedConsignmentsTable, type LinkedConsignmentRow } from '@/components/features/challans/LinkedConsignmentsTable';
 import { mergeSortedLinkedConsignments, sortLinkedConsignments, type LinkedCnSortField } from '@/lib/sortLinkedConsignments';
 import { useCurrentUserScope } from '@/lib/hooks/useCurrentUserScope';
-import { roundMoney } from '@/lib/money';
+import { roundMoney, formatMoney } from '@/lib/money';
 
 // Branch interface
 interface Branch {
@@ -542,7 +543,7 @@ function NewChallanPageContent() {
     const updateHire = (field: string, value: number | string) => {
         setHireDetails(prev => {
             const next = { ...prev, [field]: value };
-            
+
             // 1. If changing Rate Type, maintain current values but recalculate
             if (next.rateType === 'mt') {
                 next.hire = roundMoney((Number(next.chargeWeight) || 0) * (Number(next.rate) || 0));
@@ -550,14 +551,14 @@ function NewChallanPageContent() {
 
             // 2. Recalculate derived fields: Extras
             next.totalExtra = (Number(next.extraOverWeight) || 0) + (Number(next.overLength) || 0) + (Number(next.overWidth) || 0) + (Number(next.overHeight) || 0) + (Number(next.extraKmCharges) || 0) + (Number(next.unloadingCharges) || 0);
-            
+
             // 3. Recalculate Total Hire
             next.totalHire = roundMoney((Number(next.hire) || 0) + (next.totalExtra || 0) + (Number(next.detentCharges) || 0));
-            
+
             // 4. Recalculate Final Balance and TDS
             next.lessTds = roundMoney(next.totalHire * ((Number(next.tdsPercent) || 0) / 100));
             next.balAmount = roundMoney(next.totalHire - (Number(next.advPayment) || 0) - next.lessTds);
-            
+
             return next;
         });
     };
@@ -756,82 +757,104 @@ function NewChallanPageContent() {
     };
 
     // Reusable field label style (matches consignment form)
-    const labelCls = "text-[11px] font-bold uppercase text-muted-foreground";
-    const inputCls = "h-9 text-sm";
-    const redValueCls = "h-9 text-sm font-bold text-red-600 bg-transparent border-0 border-b border-slate-200 rounded-none px-1 focus-visible:ring-0 focus-visible:border-primary";
+    const cardCls = "min-w-0 gap-0 rounded-md py-0 shadow-sm";
+    const labelCls = "text-xs font-medium text-muted-foreground";
+    const inputCls = "h-8 w-full min-w-0 px-2 text-xs";
+    const dateCls = inputCls + " gap-1 [&_svg]:mr-0";
+    const amountCls = "h-7 w-28 bg-background text-right text-xs tabular-nums";
+    const formatDate = (value: string) => value ? value.split('-').reverse().join('/') : '';
+    const vehicleFields = [
+        ['Owner', ownerName], ['Mobile', ownerMobile], ['PAN', ownerPan], ['Telephone', ownerTel],
+        ['Address', ownerAddress], ['Type', vehicleType], ['Make', vehicleMake], ['Model', vehicleModel],
+        ['Engine no.', engineNo], ['Chassis no.', chasisNo], ['Permit no.', permitNo],
+        ['Permit valid until', formatDate(permitValidity)], ['Tax token', taxTokenNo],
+        ['Tax valid until', formatDate(taxTokenValidity)], ['Issued by', taxTokenIssuedBy],
+        ['Policy no.', policyNo], ['Policy valid until', formatDate(policyValidity)],
+        ['Insurer', insCompany], ['Insurance city', insCity], ['Finance', financeDetail],
+    ].filter(([, value]) => value);
+    const extraCharges = [
+        ['overLength', 'Over length'], ['overHeight', 'Over height'], ['overWidth', 'Over width'],
+        ['extraKmCharges', 'Extra km'], ['detentCharges', 'Detention'],
+        ['extraOverWeight', 'Extra weight'], ['unloadingCharges', 'Unloading'],
+    ] as const;
+
+    function amountField(field: keyof typeof hireDetails, label: string) {
+        return (
+            <div key={field} className="flex items-center justify-between gap-2">
+                <Label htmlFor={`hire-${field}`} className="text-xs">{label}</Label>
+                <Input id={`hire-${field}`} type="number" step="any" inputMode="decimal"
+                    className={amountCls} value={hireDetails[field]}
+                    onFocus={e => e.target.select()}
+                    onChange={e => {
+                        const value = Number(e.target.value);
+                        if (Number.isFinite(value) && (field !== 'tdsPercent' || value >= 0)) updateHire(field, value);
+                    }} />
+            </div>
+        );
+    }
 
     return (
-        <div className="flex flex-col min-h-screen bg-[#f8f9fa]">
-            {/* Sticky Header */}
-            <div className="sticky top-0 z-40 bg-background/80 backdrop-blur-md border-b">
-                <div className="max-w-[1920px] mx-auto px-4 md:px-6 py-3 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                        <Link href="/dashboard/challans">
-                            <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full hover:bg-primary/10">
-                                <ArrowLeft className="h-5 w-5 text-primary" />
-                            </Button>
+        <div className="bg-muted/30">
+            <header className="sticky top-0 z-40 border-b bg-background">
+                <div className="mx-auto flex max-w-[1920px] items-center justify-between gap-2 px-2 py-1.5 md:px-4">
+                    <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-xs">
+                        <Link href="/dashboard/challans" aria-label="Back to challans" className="flex items-center gap-1 text-muted-foreground hover:text-primary">
+                            <ArrowLeft className="size-4" /><span className="hidden sm:inline">Challans /</span>
                         </Link>
-                        <div>
-                            <h1 className="text-lg font-bold tracking-tight">
-                                {isLoading ? 'Loading...' : isEditMode ? 'Edit Challan' : 'New Challan'}
-                            </h1>
-                            <p className="text-xs text-muted-foreground font-medium">
-                                {isEditMode ? (
-                                    <>Challan No. <span className="text-primary font-bold">{challanNo || '---'}</span></>
-                                ) : (
-                                    <>Next Challan No. <span className="text-primary font-bold">{challanNo || '---'}</span></>
-                                )}
-                            </p>
-                        </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <Button variant="outline" onClick={handleReset} className="gap-2 h-9 text-sm" disabled={isLoading}>
-                            <RotateCcw className="h-4 w-4" /> Reset
+                        <h1 className="truncate font-semibold" title={challanNo}>
+                            {isLoading ? 'Loading…' : <>
+                                <span className={challanNo ? 'hidden sm:inline' : ''}>{isEditMode ? 'Edit challan' : 'New challan'}{challanNo && ' · '}</span>
+                                {challanNo}
+                            </>}
+                        </h1>
+                    </nav>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                        <Button variant="outline" size="sm" onClick={handleReset} title="Reset form" aria-label="Reset form" className="h-8 px-2 text-xs" disabled={isLoading || isSubmitting}>
+                            <RotateCcw /><span className="hidden sm:inline">Reset</span>
                         </Button>
-                        <Button onClick={handleSave} disabled={isSubmitting || isLoading} className="gap-2 h-9 shadow-lg shadow-primary/20 text-sm">
-                            <Save className="h-4 w-4" /> {isSubmitting ? 'Saving...' : isEditMode ? 'Update' : 'Save Challan'}
+                        <Button size="sm" onClick={handleSave} disabled={isSubmitting || isLoading} className="h-8 text-xs">
+                            <Save />{isSubmitting ? 'Saving…' : isEditMode ? 'Update' : 'Save challan'}
                         </Button>
                     </div>
                 </div>
-            </div>
-
-            {/* Tabs */}
-            <div className="flex-1 p-4 md:p-6 max-w-[1920px] mx-auto w-full">
+            </header>
+            <div className="mx-auto w-full max-w-[1920px] p-2 md:px-4">
                 <Tabs defaultValue="challan-details" className="w-full">
-                    <TabsList className="w-full justify-start h-10 bg-slate-100 p-1 rounded-lg mb-4">
-                        <TabsTrigger value="challan-details" className="gap-2 px-6 h-8 text-xs font-bold data-[state=active]:bg-white data-[state=active]:text-primary data-[state=active]:shadow-sm">
-                            <FileText className="h-3.5 w-3.5" /> Challan Details
+                    <TabsList className="w-full h-9 p-1">
+                        <TabsTrigger value="challan-details" className="min-w-0 gap-1 px-1 text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-primary data-[state=active]:shadow-sm">
+                            <FileText className="hidden size-3.5 sm:block" /> Details
                         </TabsTrigger>
-                        <TabsTrigger value="consignment-list" className="gap-2 px-6 h-8 text-xs font-bold data-[state=active]:bg-white data-[state=active]:text-primary data-[state=active]:shadow-sm">
-                            Consignment List
+                        <TabsTrigger value="consignment-list" className="min-w-0 gap-1 px-1 text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-primary data-[state=active]:shadow-sm">
+                            Linked CNs ({sortedLinkedConsignments.length})
                         </TabsTrigger>
-                        <TabsTrigger value="vehicle-challan-list" className="gap-2 px-6 h-8 text-xs font-bold data-[state=active]:bg-white data-[state=active]:text-primary data-[state=active]:shadow-sm">
-                            Vehicle Challan List
+                        <TabsTrigger value="vehicle-challan-list" className="min-w-0 gap-1 px-1 text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-primary data-[state=active]:shadow-sm">
+                            <span className="hidden sm:inline">Vehicle challans</span><span className="sm:hidden">Vehicle</span>
                         </TabsTrigger>
                     </TabsList>
 
                     {/* ===================== CHALLAN DETAILS TAB ===================== */}
                     <TabsContent value="challan-details">
-                        <div className="space-y-5">
+                        <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(290px,24%)]">
+                            <div className="min-w-0 space-y-2">
 
 
                             {/* ---- SECTION 1: General Details ---- */}
-                            <Card className="border-none shadow-md overflow-visible bg-white">
-                                <CardHeader className="bg-primary/5 py-3 px-6 border-b">
-                                    <CardTitle className="text-sm font-bold flex items-center gap-2 text-primary">
-                                        <Info className="h-4 w-4" /> General Details
-                                    </CardTitle>
+                            <Card className={cardCls}>
+                                <CardHeader className="flex items-center bg-muted/50 py-1.5 px-3 border-b">
+                                    <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                                        <Info className="h-4 w-4" /> General Details</CardTitle>
+                                    <a href="#challan-hire" className="ml-auto text-xs font-semibold text-primary lg:hidden">Hire ↓</a>
                                 </CardHeader>
-                                <CardContent className="p-4 md:p-6">
-                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-4">
+                                <CardContent className="p-2">
+                                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2 [&>div]:min-w-0">
                                         <div className="space-y-1">
-                                            <Label className={labelCls}>Challan Branch</Label>
+                                            <Label htmlFor="challan-branch" className={labelCls}>Challan Branch</Label>
                                             <Select
                                                 value={originBranch}
                                                 onValueChange={setOriginBranch}
                                                 disabled={branches.length === 0 || isEditMode || userScope.isBranchScoped}
                                             >
-                                                <SelectTrigger className={inputCls + " bg-slate-50"}>
+                                                <SelectTrigger id="challan-branch" size="sm" className={inputCls + " bg-slate-50 [&>span]:truncate"}>
                                                     <SelectValue placeholder={branches.length === 0 ? "Loading..." : "Select Branch"} />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -841,31 +864,31 @@ function NewChallanPageContent() {
                                                 </SelectContent>
                                             </Select>
                                         </div>
-                                        <div className="space-y-1 lg:col-span-2">
-                                            <Label className={labelCls}>Challan Date & Time</Label>
-                                            <div className="flex gap-2">
-                                                <Input type="date" className={inputCls + " flex-1"} value={challanDate} onChange={(e) => setChallanDate(e.target.value)} />
-                                                <Input type="time" className={inputCls + " w-28"} value={challanTime} onChange={(e) => setChallanTime(e.target.value)} />
-                                            </div>
-                                        </div>
-                                        <div className="space-y-1 lg:col-span-2">
-                                            <Label className={labelCls}>Truck Schedule Date <span className="text-xs text-muted-foreground">(Reach by)</span></Label>
-                                            <Input type="date" className={inputCls} value={truckScheduleDate} onChange={(e) => setTruckScheduleDate(e.target.value)} />
-                                        </div>
                                         <div className="space-y-1">
-                                            <Label className={labelCls}>Challan No</Label>
-                                            <Input className={inputCls + " font-mono font-bold bg-yellow-50/60 border-yellow-200"} value={challanNo} onChange={(e) => setChallanNo(e.target.value)} placeholder="Auto Generated" />
+                                            <Label htmlFor="challan-no" className={labelCls}>Challan No</Label>
+                                            <Input id="challan-no" className={inputCls + " font-mono font-bold bg-yellow-50/60 border-yellow-200"} value={challanNo} onChange={(e) => setChallanNo(e.target.value)} placeholder="Auto Generated" />
                                         </div>
 
-                                        <div className="space-y-1 lg:col-span-2 relative">
-                                            <Label className={labelCls}>Vehicle No</Label>
-                                            <Input
+                                        <div className="col-span-2 space-y-1">
+                                            <Label className={labelCls}>Challan date and time</Label>
+                                            <div className="flex gap-1">
+                                                <DatePicker className={dateCls + " flex-1"} value={challanDate} onChange={setChallanDate} />
+                                                <Input aria-label="Challan time" type="time" className="h-8 w-28 px-1 text-xs" value={challanTime} onChange={(e) => setChallanTime(e.target.value)} />
+                                            </div>
+                                        </div>
+                                        <div className="space-y-1">
+                                            <Label className={labelCls}>Reach by</Label>
+                                            <DatePicker className={dateCls} value={truckScheduleDate} onChange={setTruckScheduleDate} />
+                                        </div>
+                                        <div className="space-y-1 relative">
+                                            <Label htmlFor="challan-vehicle-no" className={labelCls}>Vehicle No</Label>
+                                            <Input id="challan-vehicle-no"
                                                 className={inputCls + " uppercase"}
                                                 value={vehicleNo}
                                                 onChange={(e) => setVehicleNo(e.target.value.toUpperCase())}
                                                 onFocus={() => { vehicleFocusedRef.current = true; if (vehicleSuggestions.length > 0) setShowVehicleSuggestions(true); }}
                                                 onBlur={() => setTimeout(() => { vehicleFocusedRef.current = false; setShowVehicleSuggestions(false); }, 200)}
-                                                placeholder="Type to search Vehicle No."
+                                                placeholder="Vehicle no."
                                                 autoComplete="off"
                                             />
                                             {showVehicleSuggestions && vehicleSuggestions.length > 0 && (
@@ -894,28 +917,26 @@ function NewChallanPageContent() {
                                             {vehicleOwnerStatus && <p className="text-[11px] text-muted-foreground mt-1">{vehicleOwnerStatus}</p>}
                                         </div>
                                         <div className="space-y-1">
-                                            <Label className={labelCls}>Loading Point</Label>
-                                            <Input className={inputCls} value={loadingPoint} onChange={(e) => setLoadingPoint(e.target.value)} placeholder="e.g. VERNA GOA" />
+                                            <Label htmlFor="challan-loading" className={labelCls}>Loading Point</Label>
+                                            <Input id="challan-loading" className={inputCls} value={loadingPoint} onChange={(e) => setLoadingPoint(e.target.value)} placeholder="e.g. VERNA GOA" />
                                         </div>
                                         <div className="space-y-1">
-                                            <Label className={labelCls}>Destination Point</Label>
-                                            <Input className={inputCls} value={destinationPoint} onChange={(e) => setDestinationPoint(e.target.value)} placeholder="e.g. MUMBAI" />
+                                            <Label htmlFor="challan-destination" className={labelCls}>Destination Point</Label>
+                                            <Input id="challan-destination" className={inputCls} value={destinationPoint} onChange={(e) => setDestinationPoint(e.target.value)} placeholder="e.g. MUMBAI" />
                                         </div>
                                     </div>
                                 </CardContent>
                             </Card>
 
                             {/* ---- LINKED CNS ---- */}
-                            <Card className="border-none shadow-md overflow-visible bg-white">
-                                <CardHeader className="bg-primary/5 py-3 px-6 border-b">
-                                    <CardTitle className="text-sm font-bold flex items-center gap-2 text-primary">
-                                        <Link2 className="h-4 w-4" /> Linked CNS Numbers
-                                    </CardTitle>
-                                </CardHeader>
-                                <CardContent className="p-4 md:p-6 space-y-4">
-                                    <div className="flex flex-col sm:flex-row gap-2">
-                                        <div className="relative flex-1">
-                                            <Input
+                            <Card className={cardCls}>
+                                <CardContent className="p-2 space-y-2">
+                                    <div className="flex items-center gap-2">
+                                        <Label htmlFor="linked-cn" className="hidden gap-2 px-1 text-sm font-semibold sm:flex">
+                                            <Link2 className="size-4" /> Linked CNs
+                                        </Label>
+                                        <div className="relative min-w-0 flex-1">
+                                            <Input id="linked-cn" aria-label="Search CN number"
                                                 className={inputCls + " font-mono uppercase"}
                                                 value={linkedCnInput}
                                                 onChange={(e) => setLinkedCnInput(e.target.value.toUpperCase())}
@@ -925,7 +946,7 @@ function NewChallanPageContent() {
                                                     if (e.key === 'Escape') setShowCnSuggestions(false);
                                                 }}
                                                 onBlur={() => setTimeout(() => setShowCnSuggestions(false), 150)}
-                                                placeholder="Type CN number to search..."
+                                                placeholder="Search CN no."
                                             />
                                             {showCnSuggestions && cnSuggestions.length > 0 && (
                                                 <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-white border rounded-md shadow-lg overflow-hidden">
@@ -958,34 +979,25 @@ function NewChallanPageContent() {
                                                 </div>
                                             )}
                                         </div>
-                                        <Button type="button" onClick={handleAddCn} className="gap-2">
-                                            <Link2 className="h-4 w-4" /> Add CNS
+                                        <Button type="button" onClick={handleAddCn} size="sm" className="h-8 text-xs">
+                                            <Link2 className="h-4 w-4" /> Add CN
                                         </Button>
                                     </div>
 
-                                    <LinkedConsignmentsTable
+                                    {sortedLinkedConsignments.length > 0 && <LinkedConsignmentsTable
                                         items={sortedLinkedConsignments}
                                         sortField={cnSortField}
                                         sortDir={cnSortDir}
                                         onSort={toggleCnSort}
                                         onRemove={removeLinkedConsignment}
-                                    />
+                                    />}
                                 </CardContent>
                             </Card>
 
 
-                            {/* ---- SECTION 3: Broker & Owner Information ---- */}
-                            <Card className="border-none shadow-md overflow-visible bg-white">
-                                <CardHeader className="bg-primary/5 py-3 px-6 border-b">
-                                    <CardTitle className="text-sm font-bold flex items-center gap-2 text-primary">
-                                        <Users className="h-4 w-4" /> Broker & Owner Information
-                                    </CardTitle>
-                                </CardHeader>
-                                <CardContent className="p-4 md:p-6 space-y-6">
-
-                                    {/* Engagement Type selector */}
-                                    <div className="flex items-center gap-4">
-                                        <Label className={labelCls + " min-w-[120px]"}>Engaged Via</Label>
+                            <Card className={cardCls}>
+                                <CardHeader className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/50 px-3 py-1">
+                                    <CardTitle className="flex items-center gap-2 text-sm font-semibold"><Users className="size-4" /> Engagement</CardTitle>
                                         <Select value={engagementType} onValueChange={(v) => {
                                             setEngagementType(v as 'broker' | 'direct');
                                             if (v === 'direct') {
@@ -993,7 +1005,7 @@ function NewChallanPageContent() {
                                                 setBrokerAddress(''); setBrokerStatus('');
                                             }
                                         }}>
-                                            <SelectTrigger className={inputCls + " w-40"}>
+                                            <SelectTrigger size="sm" aria-label="Engaged via" className="h-7 w-32 text-xs">
                                                 <SelectValue />
                                             </SelectTrigger>
                                             <SelectContent>
@@ -1001,20 +1013,15 @@ function NewChallanPageContent() {
                                                 <SelectItem value="direct">Direct</SelectItem>
                                             </SelectContent>
                                         </Select>
-                                    </div>
-
-                                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                                        {/* Broker Side */}
-                                        <div className="space-y-4 border rounded-md p-4 bg-slate-50/50">
-                                            <p className={labelCls + " mb-1"}>Broker Details</p>
-                                            <div className="grid grid-cols-1 gap-4">
-                                                <div className="space-y-1">
-                                                    <Label className={labelCls}>Broker Name</Label>
+                                </CardHeader>
+                                <CardContent className="grid grid-cols-2 gap-2 p-2 md:grid-cols-4 [&>div]:min-w-0">
+                                    {engagementType === 'broker' && <>
+                                                <div className="col-span-2 min-w-0 space-y-1">
+                                                    <Label htmlFor="challan-broker-name" className={labelCls}>Broker Name</Label>
                                                     <div className="relative">
-                                                        <Input
-                                                            className={inputCls + (engagementType === 'direct' ? ' bg-slate-100 opacity-60' : '')}
+                                                        <Input id="challan-broker-name"
+                                                            className={inputCls}
                                                             value={brokerName}
-                                                            disabled={engagementType === 'direct'}
                                                             onChange={(e) => {
                                                                 setBrokerName(e.target.value);
                                                                 setBrokerId(''); setBrokerCode(''); setBrokerAddress('');
@@ -1022,11 +1029,11 @@ function NewChallanPageContent() {
                                                             }}
                                                             onFocus={() => { brokerFocusedRef.current = true; if (brokerSuggestions.length > 0) setShowBrokerSuggestions(true); }}
                                                             onBlur={() => setTimeout(() => { brokerFocusedRef.current = false; setShowBrokerSuggestions(false); }, 200)}
-                                                            placeholder={engagementType === 'direct' ? 'Not applicable' : 'Type broker name to search...'}
+                                                            placeholder="Search broker"
                                                             autoComplete="off"
                                                         />
                                                         {brokerFetching && <span className="absolute right-2 top-2 text-[10px] text-muted-foreground animate-pulse">Searching...</span>}
-                                                        
+
                                                         {showBrokerSuggestions && brokerSuggestions.length > 0 && (
                                                             <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-white border rounded-md shadow-lg overflow-hidden max-h-60 overflow-y-auto">
                                                                 {brokerSuggestions.map((b) => (
@@ -1054,183 +1061,73 @@ function NewChallanPageContent() {
                                                     </div>
                                                     {brokerStatus && <p className="text-[11px] text-muted-foreground">{brokerStatus}</p>}
                                                 </div>
-                                                <div className="grid grid-cols-2 gap-4">
-                                                    <div className="space-y-1">
-                                                        <Label className={labelCls}>Broker Code</Label>
-                                                        <Input className={inputCls + " bg-slate-100 font-mono"} value={brokerCode} readOnly disabled={engagementType === 'direct'} placeholder="Auto-filled" />
-                                                    </div>
-                                                    <div className="space-y-1">
-                                                        <Label className={labelCls}>Mobile <span className="text-[10px] font-normal text-primary">(editable)</span></Label>
-                                                        <Input
-                                                            className={inputCls}
-                                                            value={brokerMobile}
-                                                            onChange={(e) => setBrokerMobile(e.target.value)}
-                                                            placeholder="Phone number"
-                                                        />
-                                                    </div>
-                                                </div>
-                                                <div className="space-y-1">
-                                                    <Label className={labelCls}>Address</Label>
-                                                    <Input className={inputCls + " bg-slate-100"} value={brokerAddress} readOnly disabled={engagementType === 'direct'} placeholder="Auto-filled" />
-                                                </div>
-                                                {/* Broker Slip fields moved here */}
-                                                <div className="grid grid-cols-2 gap-4">
-                                                    <div className="space-y-1">
-                                                        <Label className={labelCls}>Broker Slip No.</Label>
-                                                        <Input className={inputCls} value={slipNo} onChange={(e) => setSlipNo(e.target.value)} placeholder="Slip No" disabled={engagementType === 'direct'} />
-                                                    </div>
-                                                    <div className="space-y-1">
-                                                        <Label className={labelCls}>Broker Slip Date</Label>
-                                                        <Input type="date" className={inputCls} value={slipDate} onChange={(e) => setSlipDate(e.target.value)} disabled={engagementType === 'direct'} />
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        {/* Owner Side */}
-                                        <div className="space-y-4 border rounded-md p-4 bg-slate-50/50">
-                                            <p className={labelCls + " mb-1"}>Vehicle Owner Details <span className="text-[10px] normal-case font-normal">(auto-filled from vehicle no.)</span></p>
-                                            <div className="grid grid-cols-1 gap-4">
-                                                <div className="space-y-1">
-                                                    <Label className={labelCls}>Owner Name / Mobile</Label>
-                                                    <div className="flex gap-2">
-                                                        <Input className={inputCls + " flex-1 bg-slate-100"} value={ownerName} readOnly placeholder="Owner Name" />
-                                                        <Input className={inputCls + " w-32 bg-slate-100"} value={ownerMobile} readOnly placeholder="Mobile No" />
-                                                    </div>
-                                                </div>
-                                                <div className="space-y-1">
-                                                    <Label className={labelCls}>PAN No / Tel No</Label>
-                                                    <div className="flex gap-2">
-                                                        <Input className={inputCls + " flex-1 uppercase bg-slate-100"} value={ownerPan} readOnly placeholder="PAN NO." />
-                                                        <Input className={inputCls + " w-32 bg-slate-100"} value={ownerTel} readOnly placeholder="TEL NO." />
-                                                    </div>
-                                                </div>
-                                                <div className="space-y-1">
-                                                    <Label className={labelCls}>Address</Label>
-                                                    <Input className={inputCls + " bg-slate-100"} value={ownerAddress} readOnly placeholder="Owner Address" />
-                                                </div>
-                                            </div>
-                                        </div>
+                                    </>}
+                                    <div className="space-y-1">
+                                        <Label htmlFor="broker-mobile" className={labelCls}>{engagementType === 'broker' ? 'Broker mobile' : 'Contact mobile'}</Label>
+                                        <Input id="broker-mobile" className={inputCls} value={brokerMobile} onChange={(e) => setBrokerMobile(e.target.value)} placeholder="Phone number" />
                                     </div>
+                                    {engagementType === 'broker' && <>
+                                        <div className="space-y-1">
+                                            <Label className={labelCls}>Broker code</Label>
+                                            <div className="flex h-8 items-center text-xs font-medium">{brokerCode || '—'}</div>
+                                        </div>
+                                        <div className="space-y-1">
+                                            <Label htmlFor="slip" className={labelCls}>Slip no.</Label>
+                                            <Input id="slip" className={inputCls} value={slipNo} onChange={(e) => setSlipNo(e.target.value)} />
+                                        </div>
+                                        <div className="space-y-1">
+                                            <Label className={labelCls}>Slip date</Label>
+                                            <DatePicker className={dateCls} value={slipDate} onChange={setSlipDate} />
+                                        </div>
+                                        {brokerAddress && <div className="col-span-2 space-y-1 text-xs"><span className="text-muted-foreground">Address</span><p className="break-words">{brokerAddress}</p></div>}
+                                    </>}
                                 </CardContent>
                             </Card>
 
-                            {/* ---- SECTION 4: Vehicle Information ---- */}
-                            <Card className="border-none shadow-md overflow-hidden bg-white">
-                                <CardHeader className="bg-primary/5 py-3 px-6 border-b">
-                                    <CardTitle className="text-sm font-bold flex items-center gap-2 text-primary">
-                                        <Truck className="h-4 w-4" /> Vehicle Information
-                                    </CardTitle>
-                                </CardHeader>
-                                <CardContent className="p-4 md:p-6">
-                                    <p className="text-[11px] text-muted-foreground mb-4 flex items-center gap-1.5">🔒 All fields auto-filled from Vehicle Master when vehicle no is entered. Edit in <strong>Admin → Vehicle Management</strong>.</p>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-4">
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>Vehicle Type</Label>
-                                            <Input className={inputCls + " bg-slate-100"} value={vehicleType} readOnly />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>Permit No</Label>
-                                            <Input className={inputCls + " bg-slate-100"} value={permitNo} readOnly placeholder="Auto-filled" />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>Permit Validity</Label>
-                                            <Input type="date" className={inputCls + " bg-slate-100"} value={permitValidity} readOnly />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>Vehicle Make</Label>
-                                            <Input className={inputCls + " bg-slate-100"} value={vehicleMake} readOnly placeholder="Auto-filled" />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>Engine No</Label>
-                                            <Input className={inputCls + " bg-slate-100"} value={engineNo} readOnly placeholder="Auto-filled" />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>Chasis No</Label>
-                                            <Input className={inputCls + " bg-slate-100"} value={chasisNo} readOnly placeholder="Auto-filled" />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>Tax Token No</Label>
-                                            <Input className={inputCls + " bg-slate-100"} value={taxTokenNo} readOnly placeholder="Auto-filled" />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>Tax Token Validity</Label>
-                                            <Input type="date" className={inputCls + " bg-slate-100"} value={taxTokenValidity} readOnly />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>Tax Token Issued By</Label>
-                                            <Input className={inputCls + " bg-slate-100"} value={taxTokenIssuedBy} readOnly placeholder="Auto-filled" />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>Vehicle Model</Label>
-                                            <Input className={inputCls + " bg-slate-100"} value={vehicleModel} readOnly placeholder="Auto-filled" />
-                                        </div>
-                                    </div>
-                                </CardContent>
-                            </Card>
+                            {vehicleNo.trim() && vehicleFields.length > 0 && (
+                                <details className="rounded-md border bg-card text-xs shadow-sm">
+                                    <summary className="cursor-pointer px-3 py-2 font-semibold">
+                                        <Truck className="mx-1 inline size-4" /> Vehicle, owner and insurance
+                                        <span className="ml-2 break-words font-normal text-muted-foreground">{[ownerName, ownerMobile, vehicleType].filter(Boolean).join(' · ')}</span>
+                                    </summary>
+                                    <dl className="grid grid-cols-2 gap-2 border-t p-3 md:grid-cols-4">
+                                        {vehicleFields.map(([label,value]) => <div key={label}>
+                                            <dt className="text-muted-foreground">{label}</dt>
+                                            <dd className="font-medium [overflow-wrap:anywhere]">{value}</dd>
+                                        </div>)}
+                                    </dl>
+                                </details>
+                            )}
 
-                            {/* ---- SECTION 5: Insurance ---- */}
-                            <Card className="border-none shadow-md overflow-hidden bg-white">
-                                <CardHeader className="bg-primary/5 py-3 px-6 border-b">
-                                    <CardTitle className="text-sm font-bold flex items-center gap-2 text-primary">
-                                        <Shield className="h-4 w-4" /> Insurance Details
-                                    </CardTitle>
-                                </CardHeader>
-                                <CardContent className="p-4 md:p-6">
-                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-4">
-                                        <div className="space-y-1 lg:col-span-2">
-                                            <Label className={labelCls}>Policy No & Valid Date</Label>
-                                            <div className="flex gap-2">
-                                                <Input className={inputCls + " flex-1 bg-slate-100"} value={policyNo} readOnly placeholder="Auto-filled" />
-                                                <Input type="date" className={inputCls + " w-36 bg-slate-100"} value={policyValidity} readOnly />
-                                            </div>
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>Insurance Company</Label>
-                                            <Input className={inputCls + " bg-slate-100"} value={insCompany} readOnly placeholder="Auto-filled" />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>Insurance City</Label>
-                                            <Input className={inputCls + " bg-slate-100"} value={insCity} readOnly placeholder="Auto-filled" />
-                                        </div>
-                                        <div className="space-y-1 lg:col-span-2">
-                                            <Label className={labelCls}>Finance Detail</Label>
-                                            <Input className={inputCls + " bg-slate-100"} value={financeDetail} readOnly placeholder="Auto-filled" />
-                                        </div>
-                                    </div>
-                                </CardContent>
-                            </Card>
-
-                            {/* ---- SECTION 6: Driver Details ---- */}
-                            <Card className="border-none shadow-md overflow-hidden bg-white">
-                                <CardHeader className="bg-primary/5 py-3 px-6 border-b">
-                                    <CardTitle className="text-sm font-bold flex items-center gap-2 text-primary">
+                            <Card className={cardCls}>
+                                <CardHeader className="flex items-center bg-muted/50 py-1.5 px-3 border-b">
+                                    <CardTitle className="text-sm font-semibold flex items-center gap-2">
                                         <Users className="h-4 w-4" /> Driver Details
                                     </CardTitle>
                                 </CardHeader>
-                                <CardContent className="p-4 md:p-6">
-                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-4">
+                                <CardContent className="p-2">
+                                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2 [&>div]:min-w-0">
                                         <div className="space-y-1">
-                                            <Label className={labelCls}>Driver DL No</Label>
-                                            <Input className={inputCls} value={driverDlNo} onChange={(e) => setDriverDlNo(e.target.value)} placeholder="DL No" />
+                                            <Label htmlFor="challan-driver-dl" className={labelCls}>Driver DL No</Label>
+                                            <Input id="challan-driver-dl" className={inputCls} value={driverDlNo} onChange={(e) => setDriverDlNo(e.target.value)} placeholder="DL No" />
                                         </div>
                                         <div className="space-y-1">
-                                            <Label className={labelCls}>Driver Name</Label>
-                                            <Input className={inputCls} value={driverName} onChange={(e) => setDriverName(e.target.value)} placeholder="Driver Name" />
+                                            <Label htmlFor="challan-driver-name" className={labelCls}>Driver Name</Label>
+                                            <Input id="challan-driver-name" className={inputCls} value={driverName} onChange={(e) => setDriverName(e.target.value)} placeholder="Driver Name" />
                                         </div>
                                         <div className="space-y-1">
                                             <Label className={labelCls}>DL Validity Date</Label>
-                                            <Input type="date" className={inputCls} value={driverDlValidity} onChange={(e) => setDriverDlValidity(e.target.value)} />
+                                            <DatePicker className={dateCls} value={driverDlValidity} onChange={setDriverDlValidity} />
                                         </div>
                                         <div className="space-y-1">
-                                            <Label className={labelCls}>Driver Mobile</Label>
-                                            <Input className={inputCls} value={driverMobile} onChange={(e) => setDriverMobile(e.target.value)} placeholder="Driver Mobile" />
+                                            <Label htmlFor="challan-driver-mobile" className={labelCls}>Driver Mobile</Label>
+                                            <Input id="challan-driver-mobile" className={inputCls} value={driverMobile} onChange={(e) => setDriverMobile(e.target.value)} placeholder="Driver Mobile" />
                                         </div>
-                                        <div className="space-y-1 lg:col-span-2">
-                                            <Label className={labelCls}>Driver Address</Label>
-                                            <Input className={inputCls} value={driverAddress} onChange={(e) => setDriverAddress(e.target.value)} placeholder="Driver Address" />
+                                        <div className="space-y-1 col-span-2">
+                                            <Label htmlFor="challan-driver-address" className={labelCls}>Driver Address</Label>
+                                            <Input id="challan-driver-address" className={inputCls} value={driverAddress} onChange={(e) => setDriverAddress(e.target.value)} placeholder="Driver Address" />
                                         </div>
-                                        <div className="flex items-end pb-1 h-9 space-y-1">
+                                        <div className="flex col-span-2 items-center">
                                             <label className="flex items-center gap-2 cursor-pointer">
                                                 <Checkbox checked={tripTracking} onCheckedChange={(checked) => setTripTracking(!!checked)} />
                                                 <span className="text-xs font-bold text-slate-700">Trip Tracking Consent?</span>
@@ -1240,211 +1137,38 @@ function NewChallanPageContent() {
                                 </CardContent>
                             </Card>
 
-                            {/* ---- SECTION 7: Owner ITDS 194C Declaration ---- */}
-                            <Card className="border-none shadow-md overflow-hidden bg-white">
-                                <CardHeader className="bg-yellow-50 py-3 px-6 border-b border-yellow-200">
-                                    <CardTitle className="text-sm font-bold text-red-700">
-                                        Owner ITDS 194C Declaration Information
-                                    </CardTitle>
-                                    <p className="text-xs text-green-700 font-bold mt-1">
-                                        Ref. Branch:&lt;&lt; Branch Code & Name&gt;&gt; Declare Date:&lt;&lt; Date &gt;&gt; Fin Year : &lt;&lt; Declare Year &gt;&gt;
-                                    </p>
+                            <Card className={cardCls}>
+                                <CardHeader className="flex border-b bg-muted/50 px-3 py-1.5">
+                                    <CardTitle className="text-sm font-semibold">Owner declaration · Section 194C</CardTitle>
                                 </CardHeader>
-                                <CardContent className="p-4 md:p-6 bg-yellow-50/30">
-                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <CardContent className="p-2">
+                                    <div className="grid gap-2 sm:grid-cols-3">
                                         <div className="space-y-1">
-                                            <Label className={labelCls}>Ref Branch</Label>
-                                            <Input className={inputCls + " bg-white"} placeholder="Branch Code & Name" value={itdsRefBranch} onChange={(e) => setItdsRefBranch(e.target.value)} />
+                                            <Label htmlFor="challan-ref-branch" className={labelCls}>Ref Branch</Label>
+                                            <Input id="challan-ref-branch" className={inputCls + " bg-white"} placeholder="Branch Code & Name" value={itdsRefBranch} onChange={(e) => setItdsRefBranch(e.target.value)} />
                                         </div>
                                         <div className="space-y-1">
                                             <Label className={labelCls}>Declare Date</Label>
-                                            <Input type="date" className={inputCls + " bg-white"} value={itdsDeclareDate} onChange={(e) => setItdsDeclareDate(e.target.value)} />
+                                            <DatePicker className={dateCls} value={itdsDeclareDate} onChange={setItdsDeclareDate} />
                                         </div>
                                         <div className="space-y-1">
-                                            <Label className={labelCls}>Financial Year</Label>
-                                            <Input className={inputCls + " bg-white"} placeholder="2025-2026" value={itdsFinYear} onChange={(e) => setItdsFinYear(e.target.value)} />
+                                            <Label htmlFor="challan-year" className={labelCls}>Financial Year</Label>
+                                            <Input id="challan-year" className={inputCls + " bg-white"} placeholder="2025-2026" value={itdsFinYear} onChange={(e) => setItdsFinYear(e.target.value)} />
                                         </div>
                                     </div>
                                 </CardContent>
                             </Card>
 
-                            {/* ---- SECTION 8: Hire Details ---- */}
-                            <Card className="border-none shadow-md overflow-hidden bg-white">
-                                <CardHeader className="bg-primary/5 py-3 px-6 border-b">
-                                    <CardTitle className="text-sm font-bold flex items-center gap-2 text-primary">
-                                        <CreditCard className="h-4 w-4" /> Hire Details
-                                    </CardTitle>
-                                </CardHeader>
-                                <CardContent className="p-4 md:p-6 space-y-6">
-                                    {/* 1. Metrics Row (CNs / Packaging / Weight) */}
-                                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 border-b pb-4">
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>No Of CNs</Label>
-                                            <Input type="text" inputMode="numeric" className={inputCls + " bg-slate-50"} value={hireDetails.noOfCns} readOnly />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>No Of Package</Label>
-                                            <Input type="text" inputMode="numeric" className={inputCls + " bg-slate-50"} value={hireDetails.noOfPackage} readOnly />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>Actual Weight (MT)</Label>
-                                            <Input type="text" inputMode="numeric" className={inputCls + " bg-slate-50"} value={hireDetails.actualWeight} readOnly />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>Charged Weight (MT)</Label>
-                                            <Input type="text" inputMode="numeric" className={inputCls} placeholder="Enter Weight"
-                                                value={hireDetails.chargeWeight}
-                                                onChange={(e) => updateHire('chargeWeight', Number(e.target.value))} />
-                                        </div>
-                                    </div>
-
-                                    {/* 2. Rates & Core Hire Row */}
-                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 bg-slate-50/50 p-4 rounded-md border">
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>Rate Type</Label>
-                                            <Select value={hireDetails.rateType} onValueChange={(v) => updateHire('rateType', v)}>
-                                                <SelectTrigger className={inputCls + " bg-white"}>
-                                                    <SelectValue />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    <SelectItem value="mt">Per MT</SelectItem>
-                                                    <SelectItem value="fixed">Fixed</SelectItem>
-                                                </SelectContent>
-                                            </Select>
-                                        </div>
-
-                                        {hireDetails.rateType === 'mt' ? (
-                                            <div className="space-y-1">
-                                                <Label className={labelCls}>Rate (Per MT)</Label>
-                                                <Input type="text" inputMode="numeric" className={inputCls + " bg-white"} placeholder="0.00"
-                                                    value={hireDetails.rate}
-                                                    onChange={(e) => updateHire('rate', Number(e.target.value))} />
-                                            </div>
-                                        ) : (
-                                            <div className="flex items-end pb-2 h-full">
-                                                <span className="text-xs italic text-muted-foreground">Enter lump sum amount in Hire field directly.</span>
-                                            </div>
-                                        )}
-
-                                        <div className="space-y-1">
-                                            <Label className={labelCls + " text-primary"}>Hire (Rs.)</Label>
-                                            {hireDetails.rateType === 'mt' ? (
-                                                <div className={redValueCls + " font-bold text-lg px-3 bg-white border rounded-md flex items-center h-9"}>
-                                                    {hireDetails.hire}
-                                                </div>
-                                            ) : (
-                                                <Input type="text" inputMode="numeric" className={redValueCls + " bg-white font-bold text-lg"} placeholder="Enter Hire Amt"
-                                                    value={hireDetails.hire}
-                                                    onChange={(e) => updateHire('hire', Number(e.target.value))} />
-                                            )}
-                                        </div>
-                                    </div>
-
-                                    {/* 3. Additional Charges */}
-                                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-2">
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>Over Length (Rs.)</Label>
-                                            <Input type="text" inputMode="numeric" className={inputCls} placeholder="0"
-                                                value={hireDetails.overLength}
-                                                onChange={(e) => updateHire('overLength', Number(e.target.value))} />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>Over Height (Rs.)</Label>
-                                            <Input type="text" inputMode="numeric" className={inputCls} placeholder="0"
-                                                value={hireDetails.overHeight}
-                                                onChange={(e) => updateHire('overHeight', Number(e.target.value))} />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>Over Width (Rs.)</Label>
-                                            <Input type="text" inputMode="numeric" className={inputCls} placeholder="0"
-                                                value={hireDetails.overWidth}
-                                                onChange={(e) => updateHire('overWidth', Number(e.target.value))} />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>Extra KM Charges (Rs.)</Label>
-                                            <Input type="text" inputMode="numeric" className={inputCls} placeholder="0"
-                                                value={hireDetails.extraKmCharges}
-                                                onChange={(e) => updateHire('extraKmCharges', Number(e.target.value))} />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>Detention Charge</Label>
-                                            <Input type="text" inputMode="numeric" className={inputCls} placeholder="0"
-                                                value={hireDetails.detentCharges}
-                                                onChange={(e) => updateHire('detentCharges', Number(e.target.value))} />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>Extra Weight (Rs.)</Label>
-                                            <Input type="text" inputMode="numeric" className={inputCls} placeholder="0"
-                                                value={hireDetails.extraOverWeight}
-                                                onChange={(e) => updateHire('extraOverWeight', Number(e.target.value))} />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>Unloading Charges</Label>
-                                            <Input type="text" inputMode="numeric" className={inputCls} placeholder="0"
-                                                value={hireDetails.unloadingCharges}
-                                                onChange={(e) => updateHire('unloadingCharges', Number(e.target.value))} />
-                                        </div>
-                                    </div>
-
-                                    {/* 4. Final Totals / Payment Row */}
-                                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 bg-primary/5 p-4 rounded-lg border border-primary/10 mt-4">
-                                        <div className="space-y-1 bg-white p-2 rounded shadow-sm">
-                                            <Label className={labelCls + " text-primary"}>Total Hire</Label>
-                                            <div className="font-black text-xl text-primary">₹{hireDetails.totalHire.toLocaleString()}</div>
-                                        </div>
-
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>Advance Payment</Label>
-                                            <Input type="text" inputMode="numeric" className={inputCls + " bg-white font-bold text-green-700"}
-                                                value={hireDetails.advPayment}
-                                                onChange={(e) => updateHire('advPayment', Number(e.target.value))} />
-                                        </div>
-
-                                        <div className="space-y-1">
-                                            <Label className={labelCls}>TDS Deduction</Label>
-                                            <div className="flex gap-2 items-center">
-                                                <div className="relative flex-1">
-                                                    <Input type="text" inputMode="decimal" className={inputCls + " bg-white pr-6"}
-                                                        value={hireDetails.tdsPercent}
-                                                        onChange={(e) => {
-                                                            const raw = e.target.value.trim();
-                                                            if (raw === '') return;
-                                                            const parsed = Number(raw);
-                                                            if (!Number.isNaN(parsed) && parsed >= 0) {
-                                                                updateHire('tdsPercent', parsed);
-                                                            }
-                                                        }} />
-                                                    <span className="absolute right-2 top-2 text-xs text-slate-400">%</span>
-                                                </div>
-                                                <span className="text-xs font-bold">=</span>
-                                                <div className="font-bold text-red-600 flex-1">₹{hireDetails.lessTds.toLocaleString()}</div>
-                                            </div>
-                                        </div>
-
-                                        <div className="space-y-1 bg-yellow-50 p-2 rounded shadow-sm border border-yellow-200">
-                                            <Label className={labelCls + " text-red-800"}>Balance Payment</Label>
-                                            <div className="font-black text-xl text-red-700">₹{hireDetails.balAmount.toLocaleString()}</div>
-                                        </div>
-                                    </div>
-                                </CardContent>
-                            </Card>
-
-                            {/* ---- SECTION 9: Other Information ---- */}
-                            <Card className="border-none shadow-md overflow-hidden bg-white">
-                                <CardHeader className="bg-primary/5 py-3 px-6 border-b">
-                                    <CardTitle className="text-sm font-bold flex items-center gap-2 text-primary">
-                                        <Info className="h-4 w-4" /> Other Information
-                                    </CardTitle>
-                                </CardHeader>
-                                <CardContent className="p-4 md:p-6">
+                            <Card className={cardCls}>
+                                <CardContent className="p-2">
                                     <div className="grid grid-cols-1 md:grid-cols-1 gap-x-6 gap-y-4">
                                         <div className="space-y-1">
-                                            <Label className={labelCls}>Remarks</Label>
-                                            <Input className={inputCls} value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="Remarks" />
+                                            <Label htmlFor="challan-remarks" className={labelCls}>Remarks</Label>
+                                            <Input id="challan-remarks" className={inputCls} value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="Remarks" />
                                             {isEditMode && (
                                                 <div className="space-y-1.5 pt-2">
-                                                    <Label className={labelCls}>Edit reason (required)</Label>
-                                                    <Input
+                                                    <Label htmlFor="challan-reason" className={labelCls}>Edit reason (required)</Label>
+                                                    <Input id="challan-reason"
                                                         className={inputCls}
                                                         value={changeReason}
                                                         onChange={(e) => setChangeReason(e.target.value)}
@@ -1458,27 +1182,60 @@ function NewChallanPageContent() {
                                 </CardContent>
                             </Card>
 
-                            {/* Bottom Action Bar */}
-                            <div className="flex justify-end gap-3 py-4">
-                                <Button type="button" variant="outline" onClick={() => router.back()} className="min-w-[100px]">Cancel</Button>
-                                <Button type="button" variant="outline" onClick={handleReset} className="gap-2"><RotateCcw className="h-4 w-4" /> Reset</Button>
-                                <Button onClick={handleSave} disabled={isSubmitting} className="gap-2 min-w-[140px] shadow-lg shadow-primary/20">
-                                    <Save className="h-4 w-4" /> {isSubmitting ? 'Saving...' : 'Save Challan'}
-                                </Button>
-                            </div>
-
+                        </div>
+                        <aside id="challan-hire" tabIndex={-1} className="min-w-0 scroll-mt-14">
+                            <Card className="gap-0 overflow-hidden rounded-md py-0 shadow-sm lg:sticky lg:top-[54px] lg:max-h-[calc(100dvh-156px)]">
+                                <CardHeader className="flex bg-primary px-3 py-2 text-primary-foreground">
+                                    <CardTitle className="text-sm font-semibold">Hire details</CardTitle>
+                                </CardHeader>
+                                <CardContent className="flex min-h-0 flex-col p-0 text-xs">
+                                    <div className="min-h-0 space-y-1.5 overflow-y-auto p-2.5">
+                                        <dl className="flex justify-between border-b pb-2 text-center">
+                                            <div><dt>CNs</dt><dd className="font-semibold">{hireDetails.noOfCns}</dd></div>
+                                            <div><dt>Packages</dt><dd className="font-semibold">{hireDetails.noOfPackage}</dd></div>
+                                            <div><dt>Actual MT</dt><dd className="font-semibold">{hireDetails.actualWeight}</dd></div>
+                                        </dl>
+                                        {amountField('chargeWeight', 'Charged MT')}
+                                        <div className="flex items-center justify-between">
+                                            <Label htmlFor="hire-rateType" className="text-xs">Rate type</Label>
+                                            <Select value={hireDetails.rateType} onValueChange={v => updateHire('rateType', v)}>
+                                                <SelectTrigger size="sm" id="hire-rateType" className="w-28 text-xs"><SelectValue /></SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value="mt">Per MT</SelectItem>
+                                                    <SelectItem value="fixed">Fixed</SelectItem>
+                                                </SelectContent>
+                                            </Select>
+                                        </div>
+                                        {hireDetails.rateType === 'mt' ? <>
+                                            {amountField('rate', 'Rate per MT')}
+                                            <div className="flex justify-between font-semibold">Hire <span>₹{formatMoney(hireDetails.hire)}</span></div>
+                                        </> : amountField('hire', 'Fixed hire')}
+                                        <div className="space-y-1.5 border-t pt-2">
+                                            {extraCharges.map(([key,label]) => amountField(key,label))}
+                                        </div>
+                                    </div>
+                                    <div className="shrink-0 space-y-1.5 border-t bg-muted/40 px-3 py-2">
+                                        <div className="flex justify-between font-semibold">Total hire <span>₹{formatMoney(hireDetails.totalHire)}</span></div>
+                                        {amountField('advPayment', 'Advance payment')}
+                                        {amountField('tdsPercent', 'TDS (%)')}
+                                        <div className="flex justify-between">TDS deducted <span>₹{formatMoney(hireDetails.lessTds)}</span></div>
+                                        <div className="flex justify-between border-t pt-2 text-sm font-bold text-primary">Balance due <span>₹{formatMoney(hireDetails.balAmount)}</span></div>
+                                    </div>
+                                </CardContent>
+                            </Card>
+                        </aside>
                         </div>
                     </TabsContent>
 
                     {/* ===================== CONSIGNMENT LIST TAB ===================== */}
                     <TabsContent value="consignment-list">
-                        <Card className="border-none shadow-md bg-white">
-                            <CardHeader className="bg-primary/5 py-3 px-6 border-b">
-                                <CardTitle className="text-sm font-bold flex items-center gap-2 text-primary">
+                        <Card className={cardCls}>
+                            <CardHeader className="flex items-center bg-muted/50 py-1.5 px-3 border-b">
+                                <CardTitle className="text-sm font-semibold flex items-center gap-2">
                                     <Link2 className="h-4 w-4" /> Linked Consignments ({sortedLinkedConsignments.length})
                                 </CardTitle>
                             </CardHeader>
-                            <CardContent className="p-4 md:p-6">
+                            <CardContent className="p-2">
                                 <LinkedConsignmentsTable
                                     items={sortedLinkedConsignments}
                                     sortField={cnSortField}
@@ -1493,7 +1250,7 @@ function NewChallanPageContent() {
 
                     {/* ===================== VEHICLE CHALLAN LIST TAB ===================== */}
                     <TabsContent value="vehicle-challan-list">
-                        <Card className="border-none shadow-md bg-white">
+                        <Card className={cardCls}>
                             <CardContent className="p-6">
                                 <p className="text-sm text-muted-foreground">Vehicle challan list will appear here after saving the challan.</p>
                             </CardContent>

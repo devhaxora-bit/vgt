@@ -1,5 +1,7 @@
 'use client';
 
+import { formatMoney } from '@/lib/money';
+
 import React, { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { cn, numberToWords } from "@/lib/utils";
@@ -8,11 +10,9 @@ import {
     Save,
     RotateCcw,
     Calculator,
-    User,
     Building,
     Package,
     Truck,
-    Info,
     ChevronRight,
     Plus,
     Link2,
@@ -38,7 +38,7 @@ import Link from 'next/link';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
     Select,
     SelectContent,
@@ -47,14 +47,12 @@ import {
     SelectValue
 } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Separator } from "@/components/ui/separator";
 import {
     Tabs,
     TabsContent,
     TabsList,
     TabsTrigger
 } from "@/components/ui/tabs";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { toast } from 'sonner';
@@ -151,6 +149,24 @@ export default function NewConsignmentPage() {
         <Suspense fallback={<div>Loading...</div>}>
             <NewConsignmentForm />
         </Suspense>
+    );
+}
+
+function PartySummary({ party }: { party: Party | null }) {
+    if (!party) return null;
+    const fields = [
+        ['Code', party.code], ['GSTIN', party.gstin],
+        ['Mobile', party.phone], ['Email', party.email], ['Address', party.address],
+    ];
+    return (
+        <dl className="grid grid-cols-[2fr_3fr] gap-x-3 gap-y-1.5 border-t pt-2 text-xs">
+            {fields.map(([label, value]) => (
+                <div key={label} className={label === 'Address' ? 'col-span-2' : 'min-w-0'}>
+                    <dt className="inline text-muted-foreground">{label} </dt>
+                    <dd className="inline font-medium [overflow-wrap:anywhere]">{value || '—'}</dd>
+                </div>
+            ))}
+        </dl>
     );
 }
 
@@ -971,34 +987,22 @@ function NewConsignmentForm() {
 
 
     return (
-        <div className="flex flex-col min-h-screen bg-[#f8f9fa] animate-fadeIn">
-            {/* Sticky Top Header */}
-            <div className="sticky top-0 z-40 bg-background/80 backdrop-blur-md border-b">
-                <div className="max-w-[1920px] mx-auto px-6 py-4 flex items-center justify-between">
-                    <div className="flex items-center gap-4">
-                        <Link href="/dashboard/consignments">
-                            <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full hover:bg-primary/10">
-                                <ArrowLeft className="h-5 w-5 text-primary" />
-                            </Button>
+        <div className="bg-muted/30">
+            <header className="sticky top-0 z-40 border-b bg-background">
+                <div className="mx-auto flex max-w-[1920px] items-center justify-between gap-2 px-2 py-1.5 md:px-4">
+                    <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-xs">
+                        <Link href="/dashboard/consignments" aria-label="Back to CNS list" className="flex items-center gap-1 text-muted-foreground hover:text-primary">
+                            <ArrowLeft className="size-4" /> <span className="hidden sm:inline">CNS</span>
                         </Link>
-                        <div>
-                            <h1 className="text-xl font-bold tracking-tight">CNS Entry</h1>
-                            <p className="text-xs text-muted-foreground font-medium flex items-center gap-1">
-                                {isEditMode ? (
-                                    <>Editing CNS: <span className="text-primary">{cnNo || '---'}</span></>
-                                ) : bookingBranchCode && cnSequenceState.status === 'ready' ? (
-                                    <>
-                                        Next CN for <span className="text-primary">{bookingBranchCode.toUpperCase()}</span>:
-                                        <span className="text-primary">{cnNo || '---'}</span>
-                                    </>
-                                ) : (
-                                    <>Select a booking branch to load the next CN number.</>
-                                )}
-                            </p>
-                        </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <Button variant="outline" className="gap-2 h-9" onClick={() => {
+                        <ChevronRight className="hidden size-3 shrink-0 text-muted-foreground sm:block" />
+                        <h1 className="truncate font-semibold" aria-current="page">
+                            <span className={cnNo ? 'hidden sm:inline' : ''}>{isEditMode ? 'Edit CN' : 'New CN'}{cnNo && ' · '}</span>
+                            {cnNo && <><span className="sm:hidden">CN </span>{cnNo}</>}
+                        </h1>
+                    </nav>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                        <a href="#cn-freight" className="rounded px-1 py-2 text-xs font-medium text-primary hover:underline lg:hidden">Freight</a>
+                        <Button variant="outline" size="sm" className="h-8 px-2 text-xs" aria-label="Reset form" title="Reset form" onClick={() => {
                             if (!confirm('Reset the form? All entered data will be cleared.')) return;
                             setConsignor(null); setConsignee(null); setBillingParty(null);
                             setBillingMode('party');
@@ -1023,20 +1027,20 @@ function NewConsignmentForm() {
                             setCnNo(''); setCnDate(new Date().toISOString().split('T')[0]);
                             setCnSequenceState(idleCnSequenceState);
                         }}>
-                            <RotateCcw className="h-4 w-4" /> Reset Form
+                            <RotateCcw className="h-4 w-4" /> <span className="hidden sm:inline">Reset</span>
                         </Button>
                         <Button
-                            className="gap-2 h-9 shadow-lg shadow-primary/20"
+                            size="sm" className="h-8 text-xs"
                             onClick={handleSave}
                             disabled={isSaving || (!isEditMode && bookingBranchCode !== '' && cnSequenceState.status !== 'idle' && cnSequenceState.status !== 'ready' && cnSequenceState.status !== 'loading')}
                         >
-                            <Save className="h-4 w-4" /> {isSaving ? 'Saving...' : (isEditMode ? 'Update Consignment' : 'Save Consignment')}
+                            <Save className="h-4 w-4" /> {isSaving ? 'Saving...' : (isEditMode ? 'Update CN' : 'Save CN')}
                         </Button>
                     </div>
                 </div>
-            </div>
+            </header>
 
-            <div className="flex-1 p-6 max-w-[1920px] mx-auto w-full space-y-4">
+            <div className="mx-auto max-w-[1920px] space-y-2 p-2 md:px-4">
                 {!isEditMode && bookingBranchCode && cnSequenceState.status === 'range_exhausted' && (
                     <div className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 flex items-start gap-3 text-sm text-red-800">
                         <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5 text-red-600" />
@@ -1088,53 +1092,34 @@ function NewConsignmentForm() {
                     </div>
                 )}
 
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-
-                    {/* Main Form Area */}
-                    <div className="lg:col-span-9 space-y-6">
-
-                        {/* Quick Options Bar */}
-                        <div className="flex flex-wrap gap-8 px-4 py-2 bg-card rounded-lg border shadow-sm">
-                            <div className="flex items-center space-x-2">
-                                <Switch id="owners-risk" checked={isOwnersRisk} onCheckedChange={setIsOwnersRisk} />
-                                <Label htmlFor="owners-risk" className="text-sm font-bold cursor-pointer">Owner&apos;s Risk</Label>
-                            </div>
-                            <div className="flex items-center space-x-2">
-                                <Checkbox id="door-collection" checked={isDoorCollection} onCheckedChange={(c) => setIsDoorCollection(!!c)} />
-                                <Label htmlFor="door-collection" className="text-sm font-bold cursor-pointer">Door Collection</Label>
-                            </div>
-                            <div className="flex items-center space-x-2">
-                                <Checkbox id="cancel-flag" checked={isCancelCn} onCheckedChange={(c) => setIsCancelCn(!!c)} />
-                                <Label htmlFor="cancel-flag" className="text-sm font-bold text-destructive cursor-pointer">Cancel CN</Label>
-                            </div>
-                            <Separator orientation="vertical" className="h-6" />
-                            <div className="flex items-center text-[11px] font-bold text-primary uppercase bg-primary/5 px-2 py-1 rounded">
-                                Non-Negotiable
-                            </div>
-                            <div className="flex-1" />
-                            <div className="flex items-center gap-2">
-                                <span className="text-xs font-bold text-muted-foreground">Booking Mode:</span>
-                                <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200">System (Online)</Badge>
-                            </div>
-                        </div>
-
-                        {/* Section 1: General Details */}
-                        <Card className="border-none shadow-md overflow-hidden bg-white">
-                            <CardHeader className="bg-primary/5 py-3 px-6 border-b">
-                                <CardTitle className="text-sm font-bold flex items-center gap-2 text-primary">
-                                    <Info className="h-4 w-4" /> General Details
-                                </CardTitle>
+                <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(275px,24%)]">
+                    <div className="min-w-0 space-y-2">
+                        <Card className="min-w-0 gap-0 rounded-md bg-card py-0 shadow-sm">
+                            <CardHeader className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-muted/50 px-3 py-1.5">
+                                <CardTitle className="mr-auto text-sm font-semibold">Booking details</CardTitle>
+                                <div className="flex items-center space-x-2">
+                                    <Switch id="owners-risk" checked={isOwnersRisk} onCheckedChange={setIsOwnersRisk} />
+                                    <Label htmlFor="owners-risk" className="text-xs font-medium cursor-pointer">Owner&apos;s Risk</Label>
+                                </div>
+                                <div className="flex items-center space-x-2">
+                                    <Checkbox id="door-collection" checked={isDoorCollection} onCheckedChange={(c) => setIsDoorCollection(!!c)} />
+                                    <Label htmlFor="door-collection" className="text-xs font-medium cursor-pointer">Door Collection</Label>
+                                </div>
+                                <div className="flex items-center space-x-2">
+                                    <Checkbox id="cancel-flag" checked={isCancelCn} onCheckedChange={(c) => setIsCancelCn(!!c)} />
+                                    <Label htmlFor="cancel-flag" className="text-xs font-medium text-destructive cursor-pointer">Cancel CN</Label>
+                                </div>
                             </CardHeader>
-                            <CardContent className="p-6">
-                                <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-x-6 gap-y-4">
+                            <CardContent className="p-2">
+                                <div className="grid grid-cols-2 gap-2 md:grid-cols-4 [&>div]:min-w-0">
                                     <div className="space-y-1">
-                                        <Label className="text-[11px] font-bold uppercase text-muted-foreground">Booking Branch</Label>
+                                        <Label htmlFor="cn-branch" className="text-xs font-medium text-muted-foreground">Booking Branch</Label>
                                         <Select
                                             value={bookingBranchCode}
                                             onValueChange={setBookingBranchCode}
                                             disabled={isEditMode || userScope.isBranchScoped}
                                         >
-                                            <SelectTrigger className="h-9 bg-slate-50">
+                                            <SelectTrigger id="cn-branch" size="sm" className="w-full min-w-0 px-2 text-xs [&>span]:truncate h-8 bg-slate-50">
                                                 <SelectValue placeholder="Select Branch" />
                                             </SelectTrigger>
                                             <SelectContent>
@@ -1145,10 +1130,10 @@ function NewConsignmentForm() {
                                         </Select>
                                     </div>
                                     <div className="space-y-1">
-                                        <Label className="text-[11px] font-bold uppercase text-muted-foreground">Dest. Branch</Label>
+                                        <Label htmlFor="cn-dest" className="text-xs font-medium text-muted-foreground">Destination branch</Label>
                                         <Select value={destBranch} onValueChange={setDestBranch}>
-                                            <SelectTrigger className="h-9 bg-slate-50">
-                                                <SelectValue placeholder="Select Dest Branch" />
+                                            <SelectTrigger id="cn-dest" size="sm" className="w-full min-w-0 px-2 text-xs [&>span]:truncate h-8 bg-slate-50">
+                                                <SelectValue placeholder="Destination" />
                                             </SelectTrigger>
                                             <SelectContent>
                                                 {branchOptions.map(branch => (
@@ -1158,12 +1143,12 @@ function NewConsignmentForm() {
                                         </Select>
                                     </div>
 
-                                    <div className="space-y-1 lg:col-span-2">
-                                        <Label className="text-[11px] font-bold uppercase text-muted-foreground">CN No & Date</Label>
+                                    <div className="col-span-2 space-y-1">
+                                        <Label className="text-xs font-medium text-muted-foreground">CN no. &amp; date</Label>
                                         <div className="flex gap-2">
-                                            <div className="relative flex-1">
+                                            <div className="relative min-w-0 flex-1">
                                                 <Input
-                                                    className="h-9 font-mono font-bold bg-white"
+                                                    aria-label="CN number" className="h-8 font-mono font-bold bg-white"
                                                     value={cnNo}
                                                     inputMode="numeric"
                                                     placeholder={
@@ -1177,7 +1162,7 @@ function NewConsignmentForm() {
                                                     }}
                                                 />
                                             </div>
-                                            <DatePicker className="w-40 h-9" value={cnDate} onChange={(val) => setCnDate(val)} />
+                                            <DatePicker className="w-36 h-8 px-2 text-xs" value={cnDate} onChange={(val) => setCnDate(val)} />
                                         </div>
                                         {!isEditMode && bookingBranchCode && (
                                             <div className="mt-2 space-y-2">
@@ -1197,20 +1182,10 @@ function NewConsignmentForm() {
                                                     )}
                                                     {cnSequenceState.status === 'ready' && cnSequenceState.mode === 'range' && (
                                                         <>
-                                                            <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200">Branch Range</Badge>
                                                             <span className="text-xs text-muted-foreground">
-                                                                Assigned range {cnSequenceState.rangeStart} - {cnSequenceState.rangeEnd}
-                                                                {typeof cnSequenceState.nextNo === 'number'
-                                                                    ? ` · Suggested next: ${cnSequenceState.nextNo}`
-                                                                    : ''}
-                                                                {' '}(editable within range)
+                                                                Range {cnSequenceState.rangeStart}–{cnSequenceState.rangeEnd}
+                                                                {typeof cnSequenceState.remainingCount === 'number' && ` · ${cnSequenceState.remainingCount} left`}
                                                             </span>
-                                                            {typeof cnSequenceState.remainingCount === 'number'
-                                                                && cnSequenceState.remainingCount > LOW_CN_THRESHOLD && (
-                                                                <span className="text-xs text-muted-foreground">
-                                                                    {cnSequenceState.remainingCount} CNs left
-                                                                </span>
-                                                            )}
                                                         </>
                                                     )}
                                                     {cnSequenceState.status === 'ready' && cnSequenceState.mode === 'legacy' && (
@@ -1239,9 +1214,9 @@ function NewConsignmentForm() {
                                     </div>
 
                                     <div className="space-y-1">
-                                        <Label className="text-[11px] font-bold uppercase text-muted-foreground">Delivery Type</Label>
+                                        <Label htmlFor="cn-delivery-type" className="text-xs font-medium text-muted-foreground">Delivery Type</Label>
                                         <Select value={deliveryType} onValueChange={setDeliveryType}>
-                                            <SelectTrigger className="h-9">
+                                            <SelectTrigger id="cn-delivery-type" size="sm" className="w-full min-w-0 px-2 text-xs [&>span]:truncate h-8">
                                                 <SelectValue placeholder="Select Type" />
                                             </SelectTrigger>
                                             <SelectContent>
@@ -1252,39 +1227,31 @@ function NewConsignmentForm() {
                                     </div>
 
                                     <div className="space-y-1">
-                                        <Label className="text-[11px] font-bold uppercase text-muted-foreground">Loading Point</Label>
-                                        <Input className="h-9" placeholder="Enter Loading Point" value={loadingPoint} onChange={(e) => setLoadingPoint(e.target.value)} />
+                                        <Label htmlFor="cn-loading" className="text-xs font-medium text-muted-foreground">Loading Point</Label>
+                                        <Input id="cn-loading" className="h-8 text-xs" placeholder="Loading point" value={loadingPoint} onChange={(e) => setLoadingPoint(e.target.value)} />
                                     </div>
                                     <div className="space-y-1">
-                                        <Label className="text-[11px] font-bold uppercase text-muted-foreground">Delivery Point</Label>
-                                        <Input className="h-9" placeholder="Enter Delivery Point" value={deliveryPoint} onChange={(e) => setDeliveryPoint(e.target.value)} />
+                                        <Label htmlFor="cn-delivery" className="text-xs font-medium text-muted-foreground">Delivery Point</Label>
+                                        <Input id="cn-delivery" className="h-8 text-xs" placeholder="Delivery point" value={deliveryPoint} onChange={(e) => setDeliveryPoint(e.target.value)} />
                                     </div>
 
                                     <div className="space-y-1">
-                                        <Label className="text-[11px] font-bold uppercase text-muted-foreground">Vehicle Number</Label>
-                                        <Input className="h-9 font-mono uppercase" placeholder="Vehicle No" value={vehicleNo} onChange={(e) => setVehicleNo(e.target.value.toUpperCase())} />
+                                        <Label htmlFor="cn-vehicle" className="text-xs font-medium text-muted-foreground">Vehicle Number</Label>
+                                        <Input id="cn-vehicle" className="h-8 font-mono uppercase" placeholder="Vehicle no." value={vehicleNo} onChange={(e) => setVehicleNo(e.target.value.toUpperCase())} />
                                     </div>
                                 </div>
                             </CardContent>
                         </Card>
 
                         {/* Section 2: Entities Side-by-Side */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                             {/* Consignor Card */}
-                            <Card className="border-none shadow-md bg-white">
-                                <CardHeader className="bg-indigo-50/50 py-3 px-6 border-b flex flex-row justify-between items-center">
-                                    <CardTitle className="text-sm font-bold flex items-center gap-2 text-indigo-700">
-                                        <User className="h-4 w-4" /> Consignor Details
-                                    </CardTitle>
-                                    <div className="flex items-center space-x-2">
-                                        <Checkbox id="save-consignor" />
-                                        <Label htmlFor="save-consignor" className="text-[10px] font-bold cursor-pointer uppercase text-indigo-700">Save</Label>
-                                    </div>
-                                </CardHeader>
-                                <CardContent className="p-6 space-y-4">
+                            <Card className="min-w-0 gap-0 rounded-md bg-card py-0 shadow-sm">
+                                <CardContent className="space-y-2 px-3 py-2">
                                     <div className="space-y-1">
-                                        <Label className="text-[10px] font-bold uppercase text-muted-foreground">Consignor Name</Label>
+                                        <Label className="text-xs font-semibold">Consignor</Label>
                                         <PartyAutocomplete
+                                            compact
                                             onSelect={(p) => {
                                                 if (p?.id === 'new') {
                                                     setPendingPartyName(p.name);
@@ -1298,67 +1265,17 @@ function NewConsignmentForm() {
                                             placeholder="Select Consignor"
                                         />
                                     </div>
-                                    <div className="space-y-1">
-                                        <Label className="text-[10px] font-bold text-muted-foreground">Code</Label>
-                                        <Input
-                                            className="h-8 text-xs"
-                                            value={consignor?.code || ''}
-                                            readOnly
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label className="text-[10px] font-bold text-muted-foreground">GST</Label>
-                                        <Input
-                                            className="h-8 font-mono text-xs"
-                                            placeholder="GSTIN"
-                                            value={consignor?.gstin || ''}
-                                            readOnly
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label className="text-[10px] font-bold uppercase text-muted-foreground">Address</Label>
-                                        <Input
-                                            className="h-9"
-                                            value={consignor?.address || ''}
-                                            readOnly
-                                        />
-                                    </div>
-                                    <div className="grid grid-cols-2 gap-2">
-                                        <div className="space-y-1">
-                                            <Label className="text-[10px] font-bold text-muted-foreground">Mobile</Label>
-                                            <Input
-                                                className="h-8 text-xs"
-                                                value={consignor?.phone || ''}
-                                                readOnly
-                                            />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label className="text-[10px] font-bold text-muted-foreground">Email</Label>
-                                            <Input
-                                                className="h-8 text-xs"
-                                                value={consignor?.email || ''}
-                                                readOnly
-                                            />
-                                        </div>
-                                    </div>
+                                    <PartySummary party={consignor} />
                                 </CardContent>
                             </Card>
 
                             {/* Consignee Card */}
-                            <Card className="border-none shadow-md bg-white">
-                                <CardHeader className="bg-emerald-50/50 py-3 px-6 border-b flex flex-row justify-between items-center">
-                                    <CardTitle className="text-sm font-bold flex items-center gap-2 text-emerald-700">
-                                        <User className="h-4 w-4" /> Consignee Details
-                                    </CardTitle>
-                                    <div className="flex items-center space-x-2">
-                                        <Checkbox id="save-consignee" />
-                                        <Label htmlFor="save-consignee" className="text-[10px] font-bold cursor-pointer uppercase text-emerald-700">Save</Label>
-                                    </div>
-                                </CardHeader>
-                                <CardContent className="p-6 space-y-4">
+                            <Card className="min-w-0 gap-0 rounded-md bg-card py-0 shadow-sm">
+                                <CardContent className="space-y-2 px-3 py-2">
                                     <div className="space-y-1">
-                                        <Label className="text-[10px] font-bold uppercase text-muted-foreground">Consignee Name</Label>
+                                        <Label className="text-xs font-semibold">Consignee</Label>
                                         <PartyAutocomplete
+                                            compact
                                             onSelect={(p) => {
                                                 if (p?.id === 'new') {
                                                     setPendingPartyName(p.name);
@@ -1372,49 +1289,7 @@ function NewConsignmentForm() {
                                             placeholder="Select Consignee"
                                         />
                                     </div>
-                                    <div className="space-y-1">
-                                        <Label className="text-[10px] font-bold text-muted-foreground">Code</Label>
-                                        <Input
-                                            className="h-8 text-xs"
-                                            value={consignee?.code || ''}
-                                            readOnly
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label className="text-[10px] font-bold text-muted-foreground">GST</Label>
-                                        <Input
-                                            className="h-8 font-mono text-xs"
-                                            placeholder="GSTIN"
-                                            value={consignee?.gstin || ''}
-                                            readOnly
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label className="text-[10px] font-bold uppercase text-muted-foreground">Address</Label>
-                                        <Input
-                                            className="h-9"
-                                            value={consignee?.address || ''}
-                                            readOnly
-                                        />
-                                    </div>
-                                    <div className="grid grid-cols-2 gap-2">
-                                        <div className="space-y-1">
-                                            <Label className="text-[10px] font-bold text-muted-foreground">Mobile</Label>
-                                            <Input
-                                                className="h-8 text-xs"
-                                                value={consignee?.phone || ''}
-                                                readOnly
-                                            />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label className="text-[10px] font-bold text-muted-foreground">Email</Label>
-                                            <Input
-                                                className="h-8 text-xs"
-                                                value={consignee?.email || ''}
-                                                readOnly
-                                            />
-                                        </div>
-                                    </div>
+                                    <PartySummary party={consignee} />
                                 </CardContent>
                             </Card>
                         </div>
@@ -1422,23 +1297,22 @@ function NewConsignmentForm() {
 
 
                         {/* Section 3: Package & Goods Details */}
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
                             {/* Package Details */}
-                            <Card className="border-none shadow-md bg-white h-full">
-                                <CardHeader className="py-3 px-4 bg-slate-50 border-b">
-                                    <CardTitle className="text-xs font-bold text-muted-foreground uppercase">Package Details</CardTitle>
-                                </CardHeader>
-                                <CardContent className="p-4 space-y-4">
-                                    <div className="flex items-center space-x-2 bg-yellow-50 p-2 rounded border border-yellow-100">
+                            <Card className="min-w-0 gap-0 rounded-md bg-card py-0 shadow-sm h-full">
+                                <CardHeader className="flex items-center justify-between border-b bg-muted/50 px-3 py-1.5">
+                                    <CardTitle className="text-sm font-semibold">Packages</CardTitle>
+                                    <div className="flex items-center gap-2">
                                         <Checkbox id="loose" checked={isLoose} onCheckedChange={(c) => setIsLoose(!!c)} />
-                                        <Label htmlFor="loose" className="text-xs font-bold cursor-pointer text-yellow-800">LOOSE</Label>
+                                        <Label htmlFor="loose" className="cursor-pointer text-xs">Loose</Label>
                                     </div>
-
+                                </CardHeader>
+                                <CardContent className="space-y-2 p-2">
                                     <div className="grid grid-cols-12 gap-2 items-end">
                                         <div className="col-span-5 space-y-1">
-                                            <Label className="text-[10px] font-bold text-muted-foreground">Package Method</Label>
+                                            <Label htmlFor="cn-package-method" className="text-xs font-medium text-muted-foreground">Method</Label>
                                             <Select value={currentPackageMethod} onValueChange={setCurrentPackageMethod} disabled={isLoose}>
-                                                <SelectTrigger className="h-8 text-xs">
+                                                <SelectTrigger id="cn-package-method" size="sm" className="w-full min-w-0 px-2 text-xs [&>span]:truncate">
                                                     <SelectValue placeholder="Select Method" />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -1450,24 +1324,24 @@ function NewConsignmentForm() {
                                             </Select>
                                         </div>
                                         <div className="col-span-3 space-y-1">
-                                            <Label className="text-[10px] font-bold text-muted-foreground">Qty</Label>
-                                            <Input type="number" className="h-8 text-xs" value={currentPackageQty} onChange={(e) => setCurrentPackageQty(e.target.value)} />
+                                            <Label htmlFor="cn-quantity" className="text-xs font-medium text-muted-foreground">Qty</Label>
+                                            <Input id="cn-quantity" type="number" className="h-8 text-xs" value={currentPackageQty} onChange={(e) => setCurrentPackageQty(e.target.value)} />
                                         </div>
                                         <div className="col-span-4">
-                                            <Button size="sm" className="w-full h-8 bg-emerald-600 hover:bg-emerald-700 text-xs" onClick={handleAddPackage}>Add More</Button>
+                                            <Button size="sm" className="w-full h-8 text-xs" onClick={handleAddPackage}>Add</Button>
                                         </div>
                                     </div>
 
                                     {/* Mini Table for Packages */}
                                     <div className="border rounded-md overflow-hidden bg-slate-50">
-                                        <div className="grid grid-cols-12 bg-slate-100 p-2 text-[10px] font-bold text-muted-foreground uppercase border-b">
+                                        <div className="grid grid-cols-12 bg-slate-100 p-2 text-xs font-semibold text-foreground border-b">
                                             <div className="col-span-2 text-center">Sr.No.</div>
-                                            <div className="col-span-6">Package Method</div>
+                                            <div className="col-span-6">Method</div>
                                             <div className="col-span-2 text-center">Qty</div>
                                             <div className="col-span-2 text-center">Action</div>
                                         </div>
                                         {packages.length === 0 ? (
-                                            <div className="p-4 text-center text-xs text-muted-foreground italic">
+                                            <div className="p-2 text-center text-xs text-muted-foreground italic">
                                                 No packages added
                                             </div>
                                         ) : (
@@ -1477,62 +1351,75 @@ function NewConsignmentForm() {
                                                         <div className="col-span-2 text-center">{idx + 1}</div>
                                                         <div className="col-span-6">{pkg.method}</div>
                                                         <div className="col-span-2 text-center">{pkg.qty}</div>
-                                                        <div className="col-span-2 text-center text-destructive cursor-pointer hover:underline" onClick={() => setPackages(packages.filter(p => p.id !== pkg.id))}>X</div>
+                                                        <div className="col-span-2 text-center"><button type="button" aria-label={`Remove package ${idx + 1}`} className="text-destructive hover:underline" onClick={() => setPackages(packages.filter(p => p.id !== pkg.id))}>Remove</button></div>
                                                     </div>
                                                 ))}
                                             </div>
                                         )}
                                     </div>
 
-                                    <div className="grid grid-cols-2 gap-4 pt-2">
+                                    <div className="flex justify-between text-xs font-semibold">
+                                        <span>Total quantity</span>
+                                        <output>{isLoose ? packages.length : totalQty}</output>
+                                    </div>
+                                    <div className="grid grid-cols-[3fr_2fr] gap-2">
                                         <div className="space-y-1">
-                                            <Label className="text-[10px] font-bold text-muted-foreground">Total Qty</Label>
-                                            <Input className="h-8 text-xs font-bold bg-slate-50" readOnly value={isLoose ? packages.length : totalQty} />
+                                            <Label className="text-xs font-medium text-muted-foreground">
+                                                L x W x H (inch)
+                                            </Label>
+                                            <div className="flex gap-1">
+                                                <Input className="h-8 text-xs px-1 text-center" aria-label="Length in inches" placeholder="L" value={dimL} onChange={(e) => setDimL(e.target.value)} />
+                                                <Input className="h-8 text-xs px-1 text-center" aria-label="Width in inches" placeholder="W" value={dimW} onChange={(e) => setDimW(e.target.value)} />
+                                                <Input className="h-8 text-xs px-1 text-center" aria-label="Height in inches" placeholder="H" value={dimH} onChange={(e) => setDimH(e.target.value)} />
+                                            </div>
+                                        </div>
+                                        <div className="space-y-1">
+                                            <Label htmlFor="cn-volume" className="text-xs font-medium text-muted-foreground">Volume</Label>
+                                            <Input id="cn-volume" className="h-8 text-xs bg-yellow-50/50" value={volume} onChange={(e) => setVolume(e.target.value)} />
                                         </div>
                                     </div>
                                 </CardContent>
                             </Card>
 
                             {/* Goods Details */}
-                            <Card className="border-none shadow-md bg-white h-full">
-                                <CardHeader className="py-3 px-4 bg-slate-50 border-b">
+                            <Card className="min-w-0 gap-0 rounded-md bg-card py-0 shadow-sm h-full">
+                                <CardHeader className="gap-0 bg-muted/50 px-3 py-1.5 border-b">
                                     <div className="flex items-center justify-between">
-                                        <CardTitle className="text-xs font-bold text-muted-foreground uppercase">Goods Details</CardTitle>
+                                        <CardTitle className="text-sm font-semibold">Goods</CardTitle>
                                         <div className="flex items-center space-x-2">
                                             <Checkbox id="unloading" />
-                                            <Label htmlFor="unloading" className="text-[10px] font-bold cursor-pointer uppercase">Unloading By Cnee</Label>
+                                            <Label htmlFor="unloading" className="text-xs font-bold cursor-pointer">Consignee unloads</Label>
                                         </div>
                                     </div>
                                 </CardHeader>
-                                <CardContent className="p-4 space-y-3">
-                                    <div className="grid grid-cols-2 gap-3">
+                                <CardContent className="p-2 space-y-2">
+                                    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2">
                                         <div className="space-y-1">
-                                            <Label className="text-[10px] font-bold text-muted-foreground">HSN Code</Label>
-                                            <Input className="h-8 text-xs" placeholder="AUTO EXTENDER" value={hsnDesc} onChange={(e) => setHsnDesc(e.target.value)} />
+                                            <Label htmlFor="cn-hsn" className="text-xs font-medium text-muted-foreground">HSN Code</Label>
+                                            <Input id="cn-hsn" className="h-8 text-xs" placeholder="HSN" value={hsnDesc} onChange={(e) => setHsnDesc(e.target.value)} />
+                                        </div>
+                                        <div className="space-y-1">
+                                            <Label htmlFor="cn-goods" className="text-xs font-medium text-muted-foreground">Goods Description</Label>
+                                            <Input id="cn-goods" className="h-8 text-xs" placeholder="Description of goods" value={goodsDesc} onChange={(e) => setGoodsDesc(e.target.value)} />
                                         </div>
                                     </div>
 
-                                    <div className="space-y-1">
-                                        <Label className="text-[10px] font-bold text-muted-foreground">Goods Description</Label>
-                                        <Input className="h-8 text-xs" placeholder="Description of goods (shown in invoice)" value={goodsDesc} onChange={(e) => setGoodsDesc(e.target.value)} />
-                                    </div>
-
-                                    <div className="grid grid-cols-2 gap-3">
+                                    <div className="grid grid-cols-2 gap-2">
                                         <div className="space-y-1">
-                                            <Label className="text-[10px] font-bold text-muted-foreground">Charged Wt (kg)</Label>
-                                            <Input className="h-8 text-xs bg-yellow-50/50" value={chargedWeight} onChange={(e) => setChargedWeight(e.target.value)} />
+                                            <Label htmlFor="cn-charged" className="text-xs font-medium text-muted-foreground">Charged Wt (kg)</Label>
+                                            <Input id="cn-charged" className="h-8 text-xs bg-yellow-50/50" value={chargedWeight} onChange={(e) => setChargedWeight(e.target.value)} />
                                         </div>
                                         <div className="space-y-1">
-                                            <Label className="text-[10px] font-bold text-muted-foreground">Actual Weight (kg)</Label>
-                                            <Input className="h-8 text-xs" value={actualWeight} onChange={(e) => setActualWeight(e.target.value)} />
+                                            <Label htmlFor="cn-weight" className="text-xs font-medium text-muted-foreground">Actual Weight (kg)</Label>
+                                            <Input id="cn-weight" className="h-8 text-xs" value={actualWeight} onChange={(e) => setActualWeight(e.target.value)} />
                                         </div>
                                     </div>
 
-                                    <div className="grid grid-cols-2 gap-3">
+                                    <div className="grid grid-cols-2 gap-2">
                                         <div className="space-y-1">
-                                            <Label className="text-[10px] font-bold text-muted-foreground">Load Unit</Label>
+                                            <Label htmlFor="cn-unit" className="text-xs font-medium text-muted-foreground">Load Unit</Label>
                                             <Select value={loadUnit} onValueChange={(val) => setLoadUnit(val)}>
-                                                <SelectTrigger className="h-8 text-xs">
+                                                <SelectTrigger id="cn-unit" size="sm" className="w-full min-w-0 px-2 text-xs [&>span]:truncate">
                                                     <SelectValue placeholder="Unit" />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -1544,25 +1431,8 @@ function NewConsignmentForm() {
                                             </Select>
                                         </div>
                                         <div className="space-y-1">
-                                            <Label className="text-[10px] font-bold text-muted-foreground">
-                                                L x W x H (inch)
-                                            </Label>
-                                            <div className="flex gap-1">
-                                                <Input className="h-8 text-xs px-1 text-center" placeholder="L" value={dimL} onChange={(e) => setDimL(e.target.value)} />
-                                                <Input className="h-8 text-xs px-1 text-center" placeholder="W" value={dimW} onChange={(e) => setDimW(e.target.value)} />
-                                                <Input className="h-8 text-xs px-1 text-center" placeholder="H" value={dimH} onChange={(e) => setDimH(e.target.value)} />
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div className="grid grid-cols-2 gap-3">
-                                        <div className="space-y-1">
-                                            <Label className="text-[10px] font-bold text-muted-foreground">Private Mark</Label>
-                                            <Input className="h-8 text-xs" value={privateMark} onChange={(e) => setPrivateMark(e.target.value)} />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label className="text-[10px] font-bold text-muted-foreground">Volume</Label>
-                                            <Input className="h-8 text-xs bg-yellow-50/50" value={volume} onChange={(e) => setVolume(e.target.value)} />
+                                            <Label htmlFor="cn-mark" className="text-xs font-medium text-muted-foreground">Private Mark</Label>
+                                            <Input id="cn-mark" className="h-8 text-xs" value={privateMark} onChange={(e) => setPrivateMark(e.target.value)} />
                                         </div>
                                     </div>
                                 </CardContent>
@@ -1572,31 +1442,26 @@ function NewConsignmentForm() {
                         {/* Section 4: Secondary Tabs */}
                         <Tabs defaultValue="billing" className="w-full">
                             <TabsList className="w-full justify-start h-10 bg-slate-100 p-1 rounded-lg">
-                                <TabsTrigger value="billing" className="gap-2 px-6 h-8 text-xs font-bold data-[state=active]:bg-white data-[state=active]:text-primary data-[state=active]:shadow-sm">
-                                    <Calculator className="h-3.5 w-3.5" /> Billing Details
+                                <TabsTrigger value="billing" className="gap-1 px-1 md:px-3 h-8 text-xs [&>svg]:hidden md:[&>svg]:block font-bold data-[state=active]:bg-white data-[state=active]:text-primary data-[state=active]:shadow-sm">
+                                    <Calculator className="h-3.5 w-3.5" /> Billing
                                 </TabsTrigger>
-                                <TabsTrigger value="invoice" className="gap-2 px-6 h-8 text-xs font-bold data-[state=active]:bg-white data-[state=active]:text-primary data-[state=active]:shadow-sm">
-                                    <ChevronRight className="h-3.5 w-3.5" /> Invoice & Others
+                                <TabsTrigger value="invoice" className="gap-1 px-1 md:px-3 h-8 text-xs [&>svg]:hidden md:[&>svg]:block font-bold data-[state=active]:bg-white data-[state=active]:text-primary data-[state=active]:shadow-sm">
+                                    <ChevronRight className="h-3.5 w-3.5" /> Invoices
                                 </TabsTrigger>
-                                <TabsTrigger value="insurance" className="gap-2 px-6 h-8 text-xs font-bold data-[state=active]:bg-white data-[state=active]:text-primary data-[state=active]:shadow-sm">
+                                <TabsTrigger value="insurance" className="gap-1 px-1 md:px-3 h-8 text-xs [&>svg]:hidden md:[&>svg]:block font-bold data-[state=active]:bg-white data-[state=active]:text-primary data-[state=active]:shadow-sm">
                                     <Truck className="h-3.5 w-3.5" /> Insurance & PO
                                 </TabsTrigger>
                             </TabsList>
 
-                            <div className="mt-4">
+                            <div className="min-w-0">
                                 <TabsContent value="billing">
-                                    <Card className="border-none shadow-md bg-white">
-                                        <CardHeader className="bg-orange-50/50 py-3 px-6 border-b">
-                                            <CardTitle className="text-sm font-bold flex items-center gap-2 text-orange-800">
-                                                <Calculator className="h-4 w-4" /> Billing Details
-                                            </CardTitle>
-                                        </CardHeader>
-                                        <CardContent className="p-6">
-                                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                                    <Card className="min-w-0 gap-0 rounded-md bg-card py-0 shadow-sm">
+                                        <CardContent className="p-2">
+                                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
                                                 <div className="space-y-1">
-                                                    <Label className="text-[10px] font-bold uppercase text-muted-foreground">Booking Basis</Label>
+                                                    <Label htmlFor="cn-basis" className="text-xs font-medium text-muted-foreground">Booking Basis</Label>
                                                     <Select value={bkgBasis} onValueChange={setBkgBasis}>
-                                                        <SelectTrigger className="h-9">
+                                                        <SelectTrigger id="cn-basis" size="sm" className="w-full min-w-0 px-2 text-xs [&>span]:truncate h-8">
                                                             <SelectValue placeholder="Select Basis" />
                                                         </SelectTrigger>
                                                         <SelectContent>
@@ -1608,7 +1473,7 @@ function NewConsignmentForm() {
                                                 </div>
 
                                                 <div className="space-y-1">
-                                                    <Label className="text-[10px] font-bold uppercase text-muted-foreground">Billing Destination</Label>
+                                                    <Label className="text-xs font-medium text-muted-foreground">Billing Destination</Label>
                                                     <Select
                                                         value={billingMode}
                                                         onValueChange={(value: 'party' | 'manual') => {
@@ -1625,7 +1490,7 @@ function NewConsignmentForm() {
                                                             }
                                                         }}
                                                     >
-                                                        <SelectTrigger className="h-9">
+                                                        <SelectTrigger size="sm" className="w-full min-w-0 px-2 text-xs [&>span]:truncate h-8">
                                                             <SelectValue />
                                                         </SelectTrigger>
                                                         <SelectContent>
@@ -1636,10 +1501,10 @@ function NewConsignmentForm() {
                                                 </div>
 
                                                 <div className="space-y-1">
-                                                    <Label className="text-[10px] font-bold uppercase text-muted-foreground">Bill For (Branch)</Label>
+                                                    <Label className="text-xs font-medium text-muted-foreground">Bill For (Branch)</Label>
                                                     {billingMode === 'party' ? (
                                                         <Select value={billingBranch} onValueChange={setBillingBranch}>
-                                                            <SelectTrigger className="h-9">
+                                                            <SelectTrigger size="sm" className="w-full min-w-0 px-2 text-xs [&>span]:truncate h-8">
                                                                 <SelectValue placeholder="Select Branch" />
                                                             </SelectTrigger>
                                                             <SelectContent>
@@ -1652,7 +1517,7 @@ function NewConsignmentForm() {
                                                         </Select>
                                                     ) : (
                                                         <Input
-                                                            className="h-9"
+                                                            className="h-8"
                                                             placeholder="Enter station / location"
                                                             value={manualBillingStation}
                                                             onChange={(e) => setManualBillingStation(e.target.value)}
@@ -1661,16 +1526,16 @@ function NewConsignmentForm() {
                                                 </div>
 
                                                 <div className="space-y-1">
-                                                    <Label className="text-[10px] font-bold uppercase text-muted-foreground">Code Station Name</Label>
+                                                    <Label className="text-xs font-medium text-muted-foreground">Code Station Name</Label>
                                                     <Input
-                                                        className="h-9 bg-slate-50 font-bold"
+                                                        className="h-8 bg-slate-50 font-bold"
                                                         value={billingMode === 'manual' ? manualBillingStation.toUpperCase() : getBranchLabel(billingBranch, branchOptions)}
                                                         readOnly
                                                     />
                                                 </div>
 
                                                 <div className="space-y-1">
-                                                    <Label className="text-[10px] font-bold uppercase text-muted-foreground">
+                                                    <Label className="text-xs font-medium text-muted-foreground">
                                                         {billingMode === 'manual' ? 'Delivery Name' : 'Billing Party'}
                                                     </Label>
                                                     {billingMode === 'party' ? (
@@ -1689,7 +1554,7 @@ function NewConsignmentForm() {
                                                         />
                                                     ) : (
                                                         <Input
-                                                            className="h-9"
+                                                            className="h-8"
                                                             placeholder="Enter personal delivery name"
                                                             value={manualBillingName}
                                                             onChange={(e) => setManualBillingName(e.target.value)}
@@ -1698,18 +1563,18 @@ function NewConsignmentForm() {
                                                 </div>
 
                                                 <div className="space-y-1">
-                                                    <Label className="text-[10px] font-bold uppercase text-muted-foreground">Party Code</Label>
+                                                    <Label className="text-xs font-medium text-muted-foreground">Party Code</Label>
                                                     <Input
-                                                        className="h-9 bg-yellow-50/30"
+                                                        className="h-8 bg-yellow-50/30"
                                                         value={billingMode === 'manual' ? MANUAL_BILLING_CODE : (billingParty?.code || '')}
                                                         readOnly
                                                     />
                                                 </div>
 
                                                 <div className="space-y-1">
-                                                    <Label className="text-[10px] font-bold uppercase text-muted-foreground">Billing Party GST</Label>
+                                                    <Label className="text-xs font-medium text-muted-foreground">Billing Party GST</Label>
                                                     <Input
-                                                        className="h-9 font-mono bg-yellow-50/30 uppercase"
+                                                        className="h-8 font-mono bg-yellow-50/30 uppercase"
                                                         value={billingMode === 'manual' ? manualBillingGst : (billingParty?.gstin || '')}
                                                         onChange={(e) => {
                                                             if (billingMode === 'manual') {
@@ -1720,10 +1585,10 @@ function NewConsignmentForm() {
                                                     />
                                                 </div>
 
-                                                <div className="space-y-1 lg:col-span-2">
-                                                    <Label className="text-[10px] font-bold uppercase text-muted-foreground">Address</Label>
+                                                <div className="col-span-2 space-y-1">
+                                                    <Label className="text-xs font-medium text-muted-foreground">Address</Label>
                                                     <Input
-                                                        className="h-9 bg-yellow-50/30"
+                                                        className="h-8 bg-yellow-50/30"
                                                         value={billingMode === 'manual' ? manualBillingAddress : (billingParty?.address || '')}
                                                         onChange={(e) => {
                                                             if (billingMode === 'manual') {
@@ -1739,20 +1604,20 @@ function NewConsignmentForm() {
                                 </TabsContent>
 
                                 <TabsContent value="insurance">
-                                    <div className="space-y-6">
-                                        <Card className="border-none shadow-md bg-white">
-                                            <CardHeader className="py-3 px-4 bg-slate-50 border-b">
-                                                <CardTitle className="text-xs font-bold text-muted-foreground uppercase">Insurance & PO Details</CardTitle>
+                                    <div className="space-y-2">
+                                        <Card className="min-w-0 gap-0 rounded-md bg-card py-0 shadow-sm">
+                                            <CardHeader className="py-1.5 px-3 bg-slate-50 border-b">
+                                                <CardTitle className="text-xs font-semibold text-foreground">Insurance & PO Details</CardTitle>
                                             </CardHeader>
-                                            <CardContent className="p-6">
-                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+                                            <CardContent className="p-2">
+                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-2 items-start">
                                                     {/* Left Column */}
-                                                    <div className="space-y-4">
-                                                        <div className="flex items-center gap-4">
-                                                            <Label className="w-24 text-[10px] font-bold text-muted-foreground uppercase">Ins Comp</Label>
+                                                    <div className="space-y-2">
+                                                        <div className="flex items-center gap-2">
+                                                            <Label className="w-24 text-xs font-semibold text-foreground">Ins Comp</Label>
                                                             <div className="flex-1">
                                                                 <Select value={insuranceComp} onValueChange={setInsuranceComp}>
-                                                                    <SelectTrigger className="h-8 text-xs">
+                                                                    <SelectTrigger size="sm" className="w-full min-w-0 px-2 text-xs [&>span]:truncate">
                                                                         <SelectValue />
                                                                     </SelectTrigger>
                                                                     <SelectContent>
@@ -1763,8 +1628,8 @@ function NewConsignmentForm() {
                                                                 </Select>
                                                             </div>
                                                         </div>
-                                                        <div className="flex items-center gap-4">
-                                                            <Label className="w-24 text-[10px] font-bold text-muted-foreground uppercase">PO No & Date</Label>
+                                                        <div className="flex items-center gap-2">
+                                                            <Label className="w-24 text-xs font-semibold text-foreground">PO No & Date</Label>
                                                             <div className="flex-1 flex gap-2">
                                                                 <Input className="h-8 text-xs" placeholder="PO Number" value={poNo} onChange={(e) => setPoNo(e.target.value)} />
                                                                 <DatePicker className="h-8 text-xs w-40" value={poDate} onChange={(val) => setPoDate(val)} />
@@ -1773,27 +1638,27 @@ function NewConsignmentForm() {
                                                     </div>
 
                                                     {/* Right Column */}
-                                                    <div className="space-y-4">
-                                                        <div className="flex items-center gap-4">
-                                                            <Label className="w-24 text-[10px] font-bold text-muted-foreground uppercase">Policy No & Date</Label>
+                                                    <div className="space-y-2">
+                                                        <div className="flex items-center gap-2">
+                                                            <Label className="w-24 text-xs font-semibold text-foreground">Policy No & Date</Label>
                                                             <div className="flex-1 flex gap-2">
                                                                 <Input className="h-8 text-xs" placeholder="Policy Number" value={policyNo} onChange={(e) => setPolicyNo(e.target.value)} />
                                                                 <DatePicker className="h-8 text-xs w-40" value={policyDate} onChange={(val) => setPolicyDate(val)} />
                                                             </div>
                                                         </div>
-                                                        <div className="flex items-center gap-4">
-                                                            <Label className="w-24 text-[10px] font-bold text-muted-foreground uppercase">Policy Amount</Label>
+                                                        <div className="flex items-center gap-2">
+                                                            <Label className="w-24 text-xs font-semibold text-foreground">Policy Amount</Label>
                                                             <Input className="h-8 text-xs flex-1" placeholder="0.00" value={policyAmount} onChange={(e) => setPolicyAmount(e.target.value)} />
                                                         </div>
-                                                        <div className="flex items-center gap-4">
-                                                            <Label className="w-24 text-[10px] font-bold text-muted-foreground uppercase">STF No & Date</Label>
+                                                        <div className="flex items-center gap-2">
+                                                            <Label className="w-24 text-xs font-semibold text-foreground">STF No & Date</Label>
                                                             <div className="flex-1 flex gap-2">
                                                                 <Input className="h-8 text-xs" placeholder="STF Number" value={stfNo} onChange={(e) => setStfNo(e.target.value)} />
                                                                 <DatePicker className="h-8 text-xs w-40" value={stfDate} onChange={(val) => setStfDate(val)} />
                                                             </div>
                                                         </div>
-                                                        <div className="flex items-center gap-4">
-                                                            <Label className="w-24 text-[10px] font-bold text-muted-foreground uppercase">STF Valid Upto</Label>
+                                                        <div className="flex items-center gap-2">
+                                                            <Label className="w-24 text-xs font-semibold text-foreground">STF Valid Upto</Label>
                                                             <DatePicker className="h-8 text-xs w-40" value={stfValidUpto} onChange={(val) => setStfValidUpto(val)} />
                                                         </div>
                                                     </div>
@@ -1804,11 +1669,11 @@ function NewConsignmentForm() {
                                 </TabsContent>
 
                                 <TabsContent value="invoice">
-                                    <div className="space-y-6">
+                                    <div className="space-y-2">
                                         {/* Invoice Details Card */}
-                                        <Card className="border-none shadow-md bg-white">
-                                            <CardHeader className="py-3 px-4 bg-slate-50 border-b flex flex-row items-center justify-between">
-                                                <CardTitle className="text-xs font-bold text-muted-foreground uppercase">Invoice Details</CardTitle>
+                                        <Card className="min-w-0 gap-0 rounded-md bg-card py-0 shadow-sm">
+                                            <CardHeader className="py-1.5 px-3 bg-slate-50 border-b flex flex-row items-center justify-between">
+                                                <CardTitle className="text-xs font-semibold text-foreground">Invoice Details</CardTitle>
                                                 <Button
                                                     type="button"
                                                     size="sm"
@@ -1819,11 +1684,11 @@ function NewConsignmentForm() {
                                                     <Plus className="h-3 w-3 mr-1" /> Add More Invoice
                                                 </Button>
                                             </CardHeader>
-                                            <CardContent className="p-6 space-y-4">
+                                            <CardContent className="p-2 space-y-2">
                                                 {invoices.map((inv, index) => (
-                                                    <div key={inv.id} className="space-y-3 rounded-lg border bg-slate-50/60 p-4">
+                                                    <div key={inv.id} className="space-y-2 rounded-lg border bg-slate-50/60 p-2">
                                                         <div className="flex items-center justify-between">
-                                                            <div className="text-[11px] font-bold uppercase text-muted-foreground">
+                                                            <div className="text-xs font-medium text-muted-foreground">
                                                                 Invoice {index + 1}
                                                             </div>
                                                             {invoices.length > 1 ? (
@@ -1838,9 +1703,9 @@ function NewConsignmentForm() {
                                                                 </Button>
                                                             ) : null}
                                                         </div>
-                                                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                                                        <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
                                                             <div className="space-y-1">
-                                                                <Label className="text-[10px] font-bold text-muted-foreground">Invoice No</Label>
+                                                                <Label className="text-xs font-medium text-muted-foreground">Invoice No</Label>
                                                                 <Input
                                                                     className="h-8 text-xs"
                                                                     value={inv.invoice_no}
@@ -1848,7 +1713,7 @@ function NewConsignmentForm() {
                                                                 />
                                                             </div>
                                                             <div className="space-y-1">
-                                                                <Label className="text-[10px] font-bold text-muted-foreground">Invoice Date</Label>
+                                                                <Label className="text-xs font-medium text-muted-foreground">Invoice Date</Label>
                                                                 <DatePicker
                                                                     className="h-8 text-xs w-full"
                                                                     value={inv.invoice_date}
@@ -1856,7 +1721,7 @@ function NewConsignmentForm() {
                                                                 />
                                                             </div>
                                                             <div className="space-y-1">
-                                                                <Label className="text-[10px] font-bold text-muted-foreground">Invoice Amt</Label>
+                                                                <Label className="text-xs font-medium text-muted-foreground">Invoice Amt</Label>
                                                                 <Input
                                                                     className="h-8 text-xs"
                                                                     value={inv.invoice_amount}
@@ -1864,7 +1729,7 @@ function NewConsignmentForm() {
                                                                 />
                                                             </div>
                                                             <div className="space-y-1">
-                                                                <Label className="text-[10px] font-bold text-muted-foreground">eWay Bill</Label>
+                                                                <Label className="text-xs font-medium text-muted-foreground">eWay Bill</Label>
                                                                 <Input
                                                                     className="h-8 text-xs"
                                                                     value={inv.eway_bill}
@@ -1872,7 +1737,7 @@ function NewConsignmentForm() {
                                                                 />
                                                             </div>
                                                             <div className="space-y-1">
-                                                                <Label className="text-[10px] font-bold text-muted-foreground">eWay From Date</Label>
+                                                                <Label className="text-xs font-medium text-muted-foreground">eWay From Date</Label>
                                                                 <DatePicker
                                                                     className="h-8 text-xs w-full"
                                                                     value={inv.eway_from_date}
@@ -1880,7 +1745,7 @@ function NewConsignmentForm() {
                                                                 />
                                                             </div>
                                                             <div className="space-y-1">
-                                                                <Label className="text-[10px] font-bold text-muted-foreground">eWay To Date</Label>
+                                                                <Label className="text-xs font-medium text-muted-foreground">eWay To Date</Label>
                                                                 <DatePicker
                                                                     className="h-8 text-xs w-full"
                                                                     value={inv.eway_to_date}
@@ -1893,17 +1758,17 @@ function NewConsignmentForm() {
                                             </CardContent>
                                         </Card>
 
-                                        {/* Others Details Card */}
-                                        <Card className="border-none shadow-md bg-white">
-                                            <CardHeader className="py-3 px-4 bg-slate-50 border-b">
-                                                <CardTitle className="text-xs font-bold text-muted-foreground uppercase">Others Details</CardTitle>
+                                        {/* Other details Card */}
+                                        <Card className="min-w-0 gap-0 rounded-md bg-card py-0 shadow-sm">
+                                            <CardHeader className="py-1.5 px-3 bg-slate-50 border-b">
+                                                <CardTitle className="text-xs font-semibold text-foreground">Other details</CardTitle>
                                             </CardHeader>
-                                            <CardContent className="p-6 space-y-4">
-                                                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                            <CardContent className="p-2 space-y-2">
+                                                <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
                                                     <div className="space-y-1">
-                                                        <Label className="text-[10px] font-bold text-muted-foreground">Type Of Business</Label>
+                                                        <Label className="text-xs font-medium text-muted-foreground">Type Of Business</Label>
                                                         <Select value={businessType} onValueChange={setBusinessType}>
-                                                            <SelectTrigger className="h-8 text-xs">
+                                                            <SelectTrigger size="sm" className="w-full min-w-0 px-2 text-xs [&>span]:truncate">
                                                                 <SelectValue />
                                                             </SelectTrigger>
                                                             <SelectContent>
@@ -1912,9 +1777,9 @@ function NewConsignmentForm() {
                                                         </Select>
                                                     </div>
                                                     <div className="space-y-1">
-                                                        <Label className="text-[10px] font-bold text-muted-foreground">Transport Mode</Label>
+                                                        <Label className="text-xs font-medium text-muted-foreground">Transport Mode</Label>
                                                         <Select value={transportMode} onValueChange={setTransportMode}>
-                                                            <SelectTrigger className="h-8 text-xs">
+                                                            <SelectTrigger size="sm" className="w-full min-w-0 px-2 text-xs [&>span]:truncate">
                                                                 <SelectValue />
                                                             </SelectTrigger>
                                                             <SelectContent>
@@ -1923,7 +1788,7 @@ function NewConsignmentForm() {
                                                         </Select>
                                                     </div>
                                                     <div className="space-y-1">
-                                                        <Label className="text-[10px] font-bold text-muted-foreground">Private Mark</Label>
+                                                        <Label className="text-xs font-medium text-muted-foreground">Private Mark</Label>
                                                         <Input
                                                             className="h-8 text-xs"
                                                             value={otherPrivateMark}
@@ -1931,9 +1796,9 @@ function NewConsignmentForm() {
                                                         />
                                                     </div>
                                                 </div>
-                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                                                     <div className="space-y-1">
-                                                        <Label className="text-[10px] font-bold text-muted-foreground">Doc Prepared By</Label>
+                                                        <Label className="text-xs font-medium text-muted-foreground">Doc Prepared By</Label>
                                                         <Input
                                                             className="h-8 text-xs bg-slate-50"
                                                             value={loggedInUserName || docPreparedBy}
@@ -1941,7 +1806,7 @@ function NewConsignmentForm() {
                                                         />
                                                     </div>
                                                     <div className="space-y-1">
-                                                        <Label className="text-[10px] font-bold text-muted-foreground">Remarks</Label>
+                                                        <Label className="text-xs font-medium text-muted-foreground">Remarks</Label>
                                                         <Input
                                                             className="h-8 text-xs"
                                                             value={remarks}
@@ -1959,18 +1824,18 @@ function NewConsignmentForm() {
                     </div>
 
                     {/* Pricing Sidebar */}
-                    <div className="lg:col-span-3">
-                        <div className="sticky top-[88px] space-y-6">
-                            <Card className="border-2 border-primary/20 shadow-xl shadow-primary/5 bg-white overflow-hidden">
-                                <CardHeader className="bg-primary py-4 px-6">
-                                    <CardTitle className="text-white text-sm font-bold uppercase tracking-widest flex items-center justify-between">
+                    <div className="min-w-0">
+                        <div id="cn-freight" tabIndex={-1} className="scroll-mt-14 lg:sticky lg:top-[54px]">
+                            <Card className="gap-0 overflow-hidden rounded-md py-0 shadow-sm lg:max-h-[calc(100dvh-156px)]">
+                                <CardHeader className="bg-primary flex py-2 px-3">
+                                    <CardTitle className="w-full text-white text-sm font-semibold flex items-center justify-between">
                                         Freight Details
                                         <Calculator className="h-4 w-4 opacity-50" />
                                     </CardTitle>
                                 </CardHeader>
-                                <CardContent className="p-0">
-                                    <ScrollArea className="h-[calc(100vh-250px)] px-6 py-4">
-                                        <div className="space-y-3 pb-6">
+                                <CardContent className="flex min-h-0 flex-col p-0">
+                                    <div className="min-h-0 overflow-y-auto p-2.5">
+                                        <div className="space-y-1.5">
                                             <div className="flex flex-col space-y-2 pb-2 border-b border-primary/10">
                                                 <div className="flex items-center space-x-2">
                                                     <Checkbox
@@ -2049,7 +1914,7 @@ function NewConsignmentForm() {
                                                                     </Button>
                                                                 </div>
                                                                 <div className="text-sm font-bold font-mono text-blue-900">{parentCnData.cn_no}</div>
-                                                                <div className="text-[10px] text-blue-600">Total Freight: ₹{parseFloat(parentCnData.total_freight || 0).toFixed(2)}</div>
+                                                                <div className="text-[10px] text-blue-600">Total Freight: ₹{formatMoney(parentCnData.total_freight)}</div>
                                                             </div>
                                                         ) : (
                                                             <Popover open={isParentCnPopoverOpen} onOpenChange={setIsParentCnPopoverOpen}>
@@ -2090,7 +1955,7 @@ function NewConsignmentForm() {
                                                                                 >
                                                                                     <div className="font-mono font-bold">{cn.cn_no}</div>
                                                                                     <div className="text-[10px] text-muted-foreground mt-0.5">
-                                                                                        Freight: ₹{parseFloat(cn.total_freight || 0).toFixed(2)} · {cn.dest_branch || cn.delivery_point || '—'}
+                                                                                        Freight: ₹{formatMoney(cn.total_freight)} · {cn.dest_branch || cn.delivery_point || '—'}
                                                                                     </div>
                                                                                 </button>
                                                                             ))
@@ -2102,10 +1967,10 @@ function NewConsignmentForm() {
                                                     </div>
                                                 )}
 
-                                                <div className="flex items-center justify-between gap-4 pt-2">
-                                                    <Label className="text-[11px] font-bold text-muted-foreground whitespace-nowrap">Freight Type</Label>
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <Label htmlFor="cn-freight-type" className="text-xs font-medium text-muted-foreground whitespace-nowrap">Freight Type</Label>
                                                     <Select value={freightType} onValueChange={setFreightType} disabled={isFreightPending || freightIncluded}>
-                                                        <SelectTrigger className="h-7 w-32 text-xs font-mono">
+                                                        <SelectTrigger id="cn-freight-type" size="sm" className="w-36 px-2 text-xs">
                                                             <SelectValue />
                                                         </SelectTrigger>
                                                         <SelectContent>
@@ -2124,9 +1989,9 @@ function NewConsignmentForm() {
                                                 </div>
                                             )}
 
-                                            <div className="flex items-center justify-between gap-4">
-                                                <Label className="text-[11px] font-bold text-muted-foreground whitespace-nowrap">Rate</Label>
-                                                <Input
+                                            <div className="flex items-center justify-between gap-2">
+                                                <Label htmlFor="cn-rate" className="text-xs font-medium text-muted-foreground whitespace-nowrap">Rate</Label>
+                                                <Input id="cn-rate"
                                                     type="text"
                                                     className={`h-7 w-28 text-right font-mono text-xs ${freightIncluded ? 'bg-blue-50/50 text-blue-400 italic' : ''}`}
                                                     disabled={isFreightPending || freightType === 'fixed'}
@@ -2135,9 +2000,9 @@ function NewConsignmentForm() {
                                                     onChange={(e) => setFreightRate(e.target.value)}
                                                 />
                                             </div>
-                                            <div className="flex items-center justify-between gap-4">
-                                                <Label className="text-[11px] font-bold text-muted-foreground whitespace-nowrap">Basic Freight</Label>
-                                                <Input
+                                            <div className="flex items-center justify-between gap-2">
+                                                <Label htmlFor="cn-basic" className="text-xs font-medium text-muted-foreground whitespace-nowrap">Basic Freight</Label>
+                                                <Input id="cn-basic"
                                                     type="text"
                                                     className={`h-7 w-28 text-right font-mono text-xs ${freightIncluded ? 'bg-blue-50/50 text-blue-400 italic' : (freightType === 'fixed' ? '' : 'bg-primary/5 border-primary/20 font-bold')}`}
                                                     readOnly={freightType !== 'fixed' || freightIncluded}
@@ -2148,18 +2013,18 @@ function NewConsignmentForm() {
                                             </div>
 
                                             {[
-                                                { key: 'unloading', label: "Unloading Charges", dbKey: 'unload_charges' },
-                                                { key: 'detention', label: "Detention Charges", dbKey: 'retention_charges' },
-                                                { key: 'extraKm', label: "Extra KM Charges", dbKey: 'extra_km_charges' },
-                                                { key: 'loading', label: "Loading Charges", dbKey: 'mhc_charges' },
-                                                { key: 'doorColl', label: "Door Coll Charges", dbKey: 'door_coll_charges' },
-                                                { key: 'doorDel', label: "Door Del Charges", dbKey: 'door_del_charges' },
-                                                { key: 'trafficChallan', label: "Traffic Challan Charges", dbKey: 'traffic_challan_charges' },
-                                                { key: 'other', label: "Other Charges", dbKey: 'other_charges' },
+                                                { key: 'unloading', label: "Unloading", dbKey: 'unload_charges' },
+                                                { key: 'detention', label: "Detention", dbKey: 'retention_charges' },
+                                                { key: 'extraKm', label: "Extra km", dbKey: 'extra_km_charges' },
+                                                { key: 'loading', label: "Loading", dbKey: 'mhc_charges' },
+                                                { key: 'doorColl', label: "Door collection", dbKey: 'door_coll_charges' },
+                                                { key: 'doorDel', label: "Door delivery", dbKey: 'door_del_charges' },
+                                                { key: 'trafficChallan', label: "Traffic challan", dbKey: 'traffic_challan_charges' },
+                                                { key: 'other', label: "Other charges", dbKey: 'other_charges' },
                                             ].map((field) => (
-                                                <div key={field.key} className="flex items-center justify-between gap-4">
-                                                    <Label className="text-[11px] font-bold text-muted-foreground whitespace-nowrap">{field.label}</Label>
-                                                    <Input
+                                                <div key={field.key} className="flex items-center justify-between gap-2">
+                                                    <Label htmlFor={`cn-charge-${field.key}`} className="text-xs font-medium text-muted-foreground whitespace-nowrap">{field.label}</Label>
+                                                    <Input id={`cn-charge-${field.key}`}
                                                         type="text"
                                                         disabled={isFreightPending}
                                                         readOnly={freightIncluded}
@@ -2171,41 +2036,24 @@ function NewConsignmentForm() {
                                             ))}
                                         </div>
 
-                                        <Separator className="my-4" />
-
-                                        <div className="space-y-6 pt-2">
-                                            <div className="bg-yellow-100/50 p-4 rounded-lg border border-yellow-200">
-                                                <div className="flex items-center justify-between">
-                                                    <Label className="text-xs font-black uppercase text-yellow-800">Total Freight</Label>
-                                                    <div className="text-xl font-black text-yellow-900">₹ {calculateFreight().toFixed(2)}</div>
-                                                </div>
-                                            </div>
-
-                                            <div className="space-y-2">
-                                                <Label className="text-[10px] font-bold uppercase text-muted-foreground">Advance</Label>
-                                                <Input className="h-9 text-right font-mono font-bold" placeholder="0.00" value={advanceAmount} onChange={(e) => setAdvanceAmount(e.target.value)} />
-                                            </div>
-
-                                            <div className="bg-primary/5 p-4 rounded-lg border border-primary/20">
-                                                <div className="flex items-center justify-between">
-                                                    <Label className="text-xs font-black uppercase text-primary">Balance Due</Label>
-                                                    <div className="text-xl font-black text-primary">₹ {(calculateFreight() - (parseFloat(advanceAmount) || 0)).toFixed(2)}</div>
-                                                </div>
-                                            </div>
-
-                                            <div className="p-3 bg-muted/30 rounded-md border border-dashed text-center">
-                                                <p className="text-[10px] font-bold text-destructive italic">
-                                                    {numberToWords(calculateFreight())}
-                                                </p>
-                                            </div>
+                                    </div>
+                                    <div className="shrink-0 space-y-1.5 border-t bg-muted/40 px-3 py-2 text-xs">
+                                        <div className="flex items-center justify-between font-semibold">
+                                            <span>Total freight</span>
+                                            <span className="text-sm tabular-nums">₹{formatMoney(calculateFreight())}</span>
                                         </div>
-                                    </ScrollArea>
+                                        <div className="flex items-center justify-between">
+                                            <Label htmlFor="cn-advance" className="text-xs">Advance</Label>
+                                            <Input id="cn-advance" className="h-7 w-28 bg-background text-right font-mono text-xs" placeholder="0" value={advanceAmount} onChange={(e) => setAdvanceAmount(e.target.value)} />
+                                        </div>
+                                        <div className="flex items-center justify-between font-semibold text-primary">
+                                            <span>Balance due</span>
+                                            <span className="text-base tabular-nums">₹{formatMoney(calculateFreight() - (parseFloat(advanceAmount) || 0))}</span>
+                                        </div>
+                                        {calculateFreight() > 0 && <p className="text-xs text-muted-foreground">Freight in words · {numberToWords(calculateFreight())}</p>}
+                                    </div>
                                 </CardContent>
                             </Card>
-
-                            <Button className="w-full h-12 text-lg font-bold shadow-xl shadow-primary/20" onClick={handleSave} disabled={isSaving}>
-                                <Save className="mr-2" /> {isSaving ? 'Saving...' : (isEditMode ? 'Update Booking' : 'Finalize Booking')}
-                            </Button>
                         </div>
                     </div>
                 </div>

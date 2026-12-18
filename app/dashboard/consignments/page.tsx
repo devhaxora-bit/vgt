@@ -1,5 +1,7 @@
 'use client';
 
+import { formatMoney } from '@/lib/money';
+
 import React, { useState, useMemo, useEffect, type ComponentProps } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -8,20 +10,15 @@ import {
     Calendar as CalendarIcon,
     Plus,
     RotateCcw,
-    Filter,
     MoreHorizontal,
     ArrowUpDown,
     Download,
     Package,
-    Truck,
     Hash,
     Printer,
     Pencil,
     Link2,
-    TrendingUp,
-    AlertCircle,
     CheckCircle2,
-    DollarSign,
     X,
 } from 'lucide-react';
 import { compareCnNo } from '@/lib/sortLinkedConsignments';
@@ -50,7 +47,7 @@ import {
 } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { format } from "date-fns";
 import { ConsignmentDetailsDialog } from '@/components/features/consignments/ConsignmentDetailsDialog';
@@ -79,7 +76,7 @@ const getFullBranchName = (code?: string, options: {value: string; label: string
 };
 
 const fmt = (n: number) =>
-    new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(n || 0);
+    formatMoney(n);
 
 type ConsignmentSortField =
     | 'cn_no'
@@ -103,6 +100,7 @@ interface ConsignmentRow {
     dest_branch?: string;
     delivery_point?: string;
     consignor_name?: string;
+    consignee_name?: string;
     no_of_pkg?: number;
     total_qty?: number;
     actual_weight?: number;
@@ -129,7 +127,7 @@ export default function ConsignmentsPage() {
 
     const [searchTerm, setSearchTerm] = useState('');
     const [cnNoFilter, setCnNoFilter] = useState('');
-    const [selectedConsignment, setSelectedConsignment] = useState<any>(null);
+    const [selectedConsignment, setSelectedConsignment] = useState<ConsignmentRow | null>(null);
     const [isDetailsOpen, setIsDetailsOpen] = useState(false);
     const [selectedBillingRecord, setSelectedBillingRecord] = useState<BillRecordPreview | null>(null);
     const [selectedBillParty, setSelectedBillParty] = useState<BillPartyPreview | null>(null);
@@ -167,9 +165,9 @@ export default function ConsignmentsPage() {
             if (!res.ok) throw new Error('Failed to fetch consignments');
             const data = await res.json();
             setConsignments(data);
-        } catch (err: any) {
+        } catch (err) {
             console.error(err);
-            setError(err.message);
+            setError(err instanceof Error ? err.message : 'Failed to fetch consignments');
         } finally {
             setIsLoading(false);
         }
@@ -488,7 +486,7 @@ export default function ConsignmentsPage() {
         const pages: number[] = [];
         const maxVisible = 5;
         let start = Math.max(1, currentPage - Math.floor(maxVisible / 2));
-        let end = Math.min(totalPages, start + maxVisible - 1);
+        const end = Math.min(totalPages, start + maxVisible - 1);
         if (end - start + 1 < maxVisible) {
             start = Math.max(1, end - maxVisible + 1);
         }
@@ -543,7 +541,7 @@ export default function ConsignmentsPage() {
     };
 
     const handleExportCSV = () => {
-        const columns = [
+        const columns: {header: string; key: keyof ConsignmentRow}[] = [
             { header: 'CNs No',          key: 'cn_no' },
             { header: 'Booking Branch',  key: 'booking_branch' },
             { header: 'Booking Date',    key: 'bkg_date' },
@@ -559,7 +557,7 @@ export default function ConsignmentsPage() {
             { header: 'Consignee',       key: 'consignee_name' },
         ];
 
-        const escape = (val: any) => {
+        const escape = (val: unknown) => {
             if (val === null || val === undefined) return '';
             const str = String(val);
             // Wrap in quotes if it contains comma, quote, or newline
@@ -571,7 +569,7 @@ export default function ConsignmentsPage() {
 
         const header = columns.map(c => escape(c.header)).join(',');
         const rows = filteredData.map(item =>
-            columns.map(c => escape((item as any)[c.key])).join(',')
+            columns.map(c => escape(c.key === 'total_freight' ? fmt(Number(item.total_freight || 0)) : item[c.key])).join(',')
         );
 
         const csvContent = [header, ...rows].join('\n');
@@ -588,57 +586,31 @@ export default function ConsignmentsPage() {
     };
 
     return (
-        <div className="p-6 space-y-6 animate-fadeIn">
-            {/* Page Header */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight">VGT Consignments</h1>
-                    <p className="text-muted-foreground">Comprehensive overview of all shipment bookings</p>
+        <div className="space-y-2 p-2 md:px-4">
+            <div className="flex flex-wrap items-center justify-between gap-1">
+                <nav aria-label="Breadcrumb" className="flex items-center gap-2 whitespace-nowrap text-xs text-muted-foreground">
+                    <Link href="/dashboard" className="hover:underline">Dashboard</Link> <span className="hidden sm:inline">/ Operation</span> / <span className="font-semibold text-foreground" aria-current="page">CNS Entry</span>
+                </nav>
+                <div className="relative order-last w-full sm:order-none sm:ml-auto sm:w-60">
+                    <Search className="pointer-events-none absolute left-2 top-1.5 size-4 text-muted-foreground" />
+                    <Input aria-label="Filter CNS list" placeholder="Filter CN, destination or consignor" className="h-7 bg-background pl-8 text-xs" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} />
                 </div>
-                <div className="flex items-center gap-2">
-                    <Button
-                        variant="outline"
-                        className="gap-2 shadow-sm border-primary/20 hover:bg-primary/5"
-                        onClick={handleExportCSV}
-                        disabled={filteredData.length === 0}
-                        title={`Export ${filteredData.length} filtered rows as CSV`}
-                    >
-                        <Download className="h-4 w-4 text-primary" /> Export Data
-                    </Button>
-                    <Link href="/dashboard/consignments/new">
-                        <Button className="gap-2 shadow-lg shadow-primary/20">
-                            <Plus className="h-4 w-4" /> Book New CNS
-                        </Button>
-                    </Link>
+                <div className="flex gap-1">
+                    <Button size="sm" variant="outline" className="h-7 px-2 text-xs" aria-label="Export CSV" onClick={handleExportCSV} disabled={!filteredData.length}><Download /><span className="hidden sm:inline">Export</span></Button>
+                    <Button size="sm" className="h-7 text-xs" asChild><Link href="/dashboard/consignments/new"><Plus />New CN</Link></Button>
                 </div>
             </div>
-
-            {/* Modern Filter Card - "Search Consignment" */}
-            <Card className="border shadow-lg bg-card/60 backdrop-blur-xl border-border/40 overflow-hidden">
-                <div className="bg-muted/30 px-6 py-3 border-b border-border/40 flex items-center justify-between">
-                    <Label className="text-sm font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-                        <Search className="h-3.5 w-3.5" /> Search Consignment
-                    </Label>
-                    <div className="flex gap-2">
-                        <Button variant="ghost" size="sm" className="h-8 px-3 text-xs text-muted-foreground hover:text-primary" onClick={resetFilters}>
-                            <RotateCcw className="h-3 w-3 mr-1.5" /> Reset
-                        </Button>
-                        <Button size="sm" className="h-8 px-4 text-xs font-bold" onClick={handleSearch}>
-                            <Search className="h-3 w-3 mr-1.5" /> Search
-                        </Button>
-                    </div>
-                </div>
-                <CardContent className="p-6">
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <Card className="gap-0 rounded-md p-2 shadow-sm">
+                <div className="grid grid-cols-2 items-end gap-2 md:grid-cols-3 xl:grid-cols-[1.3fr_1fr_220px_1.3fr_1fr_1fr_auto] [&>div]:min-w-0">
                         {/* Row 1: Branch, No, Range */}
-                        <div className="space-y-2">
-                            <Label className="text-xs font-bold text-muted-foreground/70 tracking-tight">Booking Branch</Label>
+                        <div className="space-y-1">
+                            <Label className="text-xs font-medium text-muted-foreground tracking-tight">Booking Branch</Label>
                             <Select
                                 value={bkgBranch ?? undefined}
                                 onValueChange={setBkgBranch}
                                 disabled={!userScope.ready || userScope.isBranchScoped}
                             >
-                                <SelectTrigger className="bg-background/80 focus:ring-primary h-10">
+                                <SelectTrigger size="sm" className="w-full min-w-0 px-2 [&>span]:truncate bg-background/80 focus:ring-primary h-8 text-xs">
                                     <SelectValue placeholder={userScope.ready ? 'Select Branch' : 'Loading...'} />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -655,15 +627,15 @@ export default function ConsignmentsPage() {
                             </Select>
                         </div>
 
-                        <div className="space-y-2">
-                            <Label className="text-xs font-bold text-muted-foreground/70 tracking-tight">CNs No</Label>
+                        <div className="space-y-1">
+                            <Label className="text-xs font-medium text-muted-foreground tracking-tight">CN No.</Label>
                             <div className="relative">
                                 <div className="absolute left-0 top-0 h-full px-3 flex items-center border-r bg-muted/30 rounded-l-md pointer-events-none">
                                     <Hash className="h-3.5 w-3.5 text-muted-foreground" />
                                 </div>
                                 <Input
                                     placeholder="Enter CN No..."
-                                    className="pl-12 bg-background/80 h-10"
+                                    className="pl-12 bg-background/80 h-8 text-xs"
                                     value={cnNoFilter}
                                     onChange={(e) => setCnNoFilter(e.target.value)}
                                     onKeyDown={handleKeyDown}
@@ -671,9 +643,9 @@ export default function ConsignmentsPage() {
                             </div>
                         </div>
 
-                        <div className="space-y-2">
+                        <div className="col-span-2 space-y-1 md:col-span-1">
                             <div className="flex items-center justify-between gap-2">
-                                <Label className="text-xs font-bold text-muted-foreground/70 tracking-tight">Booking Date Range</Label>
+                                <Label className="text-xs font-medium text-muted-foreground tracking-tight">Booking dates</Label>
                                 {(dateFrom || dateTo) && (
                                     <button
                                         type="button"
@@ -684,7 +656,7 @@ export default function ConsignmentsPage() {
                                     </button>
                                 )}
                             </div>
-                            <div className="flex items-center gap-2 bg-background/80 rounded-md border h-10 px-3 overflow-hidden group focus-within:ring-2 focus-within:ring-primary/20">
+                            <div className="flex items-center gap-2 bg-background/80 rounded-md border h-8 text-xs px-1.5 overflow-hidden group focus-within:ring-2 focus-within:ring-primary/20">
                                 <CalendarIcon className="h-4 w-4 text-muted-foreground shrink-0" />
                                 <Popover>
                                     <PopoverTrigger asChild>
@@ -711,14 +683,14 @@ export default function ConsignmentsPage() {
                         </div>
 
                         {/* Row 2: Delivery Branch, Bkg Type, Del Type */}
-                        <div className="space-y-2">
-                            <Label className="text-xs font-bold text-muted-foreground/70 tracking-tight">Delivery Branch</Label>
+                        <div className="space-y-1">
+                            <Label className="text-xs font-medium text-muted-foreground tracking-tight">Delivery Branch</Label>
                             <Select
                                 value={deliveryBranch ?? undefined}
                                 onValueChange={setDeliveryBranch}
                                 disabled={!userScope.ready}
                             >
-                                <SelectTrigger className="bg-background/80 h-10">
+                                <SelectTrigger size="sm" className="w-full min-w-0 px-2 [&>span]:truncate bg-background/80 h-8 text-xs">
                                     <SelectValue placeholder={userScope.ready ? 'Delivery Branch' : 'Loading...'} />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -733,10 +705,10 @@ export default function ConsignmentsPage() {
                             </Select>
                         </div>
 
-                        <div className="space-y-2">
-                            <Label className="text-xs font-bold text-muted-foreground/70 tracking-tight">Booking Type</Label>
+                        <div className="space-y-1">
+                            <Label className="text-xs font-medium text-muted-foreground tracking-tight">Booking Type</Label>
                             <Select value={bookingType} onValueChange={setBookingType}>
-                                <SelectTrigger className="bg-background/80 h-10">
+                                <SelectTrigger size="sm" className="w-full min-w-0 px-2 [&>span]:truncate bg-background/80 h-8 text-xs">
                                     <SelectValue placeholder="Booking Type" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -748,10 +720,10 @@ export default function ConsignmentsPage() {
                             </Select>
                         </div>
 
-                        <div className="space-y-2">
-                            <Label className="text-xs font-bold text-muted-foreground/70 tracking-tight">Delivery Type</Label>
+                        <div className="space-y-1">
+                            <Label className="text-xs font-medium text-muted-foreground tracking-tight">Delivery Type</Label>
                             <Select value={deliveryType} onValueChange={setDeliveryType}>
-                                <SelectTrigger className="bg-background/80 h-10">
+                                <SelectTrigger size="sm" className="w-full min-w-0 px-2 [&>span]:truncate bg-background/80 h-8 text-xs">
                                     <SelectValue placeholder="Delivery Type" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -761,120 +733,40 @@ export default function ConsignmentsPage() {
                                 </SelectContent>
                             </Select>
                         </div>
+                        <div className="flex gap-1">
+                        <Button size="sm" className="h-8 text-xs" onClick={handleSearch}><Search /> Search</Button>
+                        <Button variant="outline" className="size-8" title="Reset filters" aria-label="Reset filters" onClick={resetFilters}><RotateCcw /></Button>
                     </div>
-
-                    <div className="mt-8 flex flex-wrap items-center gap-3 pt-6 border-t border-border/30">
-                        <Button className="px-8 shadow-md" size="sm" onClick={handleSearch}>
-                            <Search className="h-3.5 w-3.5 mr-2" /> Search
-                        </Button>
-                        <Link href="/dashboard/consignments/new">
-                            <Button variant="outline" className="px-8 shadow-sm border-primary/20 text-primary hover:bg-primary/5" size="sm">
-                                Book New CNs [Alt+1]
-                            </Button>
-                        </Link>
-                        <Button variant="ghost" className="px-8 text-muted-foreground hover:text-foreground" size="sm" onClick={resetFilters}>
-                            <RotateCcw className="h-3.5 w-3.5 mr-2" /> Reset [Ctrl+R]
-                        </Button>
-                    </div>
-                </CardContent>
+                </div>
             </Card>
 
-            {/* KPI Summary — click to filter */}
-            {kpiFilter !== 'none' && (
-                <div className="flex items-center gap-2 text-xs text-primary font-medium bg-primary/5 border border-primary/20 rounded-lg px-3 py-2">
-                    <Filter className="h-3.5 w-3.5 shrink-0" />
-                    <span>
-                        Showing CNS filtered by:{' '}
-                        <strong className="capitalize">
-                            {kpiFilter === 'freight' ? 'With Freight' : kpiFilter}
-                        </strong>
-                    </span>
-                    <button type="button" onClick={() => setKpiFilter('none')} className="ml-auto flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors">
-                        <X className="h-3.5 w-3.5" /> Clear
+            <div role="group" aria-label="CNS totals and billing filters" className="grid grid-cols-2 gap-1 rounded-md border bg-card p-1 text-xs md:grid-cols-4">
+                {([
+                    ['none', 'All CNS', totals.count, null],
+                    ['billed', 'Billed', totals.billedCount, totals.billedFreight],
+                    ['unbilled', 'Unbilled', totals.unbilledCount, totals.unbilledFreight],
+                    ['freight', 'Total freight', null, totals.totalFreight],
+                ] as const).map(([filter, label, count, freight]) => (
+                    <button
+                        key={filter}
+                        type="button"
+                        aria-pressed={kpiFilter === filter}
+                        title={filter === 'freight' ? 'Show CNS with freight' : label}
+                        onClick={() => toggleKpiFilter(filter)}
+                        className="flex min-h-8 flex-wrap items-center gap-x-2 rounded px-2 py-1 text-left hover:bg-muted aria-pressed:bg-primary/10 aria-pressed:text-primary"
+                    >
+                        {label}
+                        {count !== null && <strong>{count}</strong>}
+                        {freight !== null && <span className="ml-auto font-semibold tabular-nums">₹{fmt(freight)}</span>}
                     </button>
-                </div>
-            )}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <button
-                    type="button"
-                    onClick={() => toggleKpiFilter('freight')}
-                    className={`text-left rounded-xl border-2 shadow-md bg-white transition-all hover:shadow-lg ${kpiFilter === 'freight' ? 'border-primary ring-2 ring-primary/20' : 'border-transparent'}`}
-                >
-                    <div className="p-4 flex items-start gap-3">
-                        <div className={`h-10 w-10 rounded-lg flex items-center justify-center shrink-0 ${kpiFilter === 'freight' ? 'bg-primary' : 'bg-primary/10'}`}>
-                            <Package className={`h-5 w-5 ${kpiFilter === 'freight' ? 'text-white' : 'text-primary'}`} />
-                        </div>
-                        <div>
-                            <p className="text-[11px] font-bold uppercase text-muted-foreground tracking-wide">Total CNS</p>
-                            <p className="text-lg font-black">{totals.count}</p>
-                            <p className="text-[10px] text-muted-foreground">₹{fmt(totals.totalFreight)} freight</p>
-                        </div>
-                    </div>
-                </button>
-                <button
-                    type="button"
-                    onClick={() => toggleKpiFilter('billed')}
-                    className={`text-left rounded-xl border-2 shadow-md bg-white transition-all hover:shadow-lg ${kpiFilter === 'billed' ? 'border-emerald-500 ring-2 ring-emerald-200' : 'border-transparent'}`}
-                >
-                    <div className="p-4 flex items-start gap-3">
-                        <div className={`h-10 w-10 rounded-lg flex items-center justify-center shrink-0 ${kpiFilter === 'billed' ? 'bg-emerald-500' : 'bg-emerald-50'}`}>
-                            <TrendingUp className={`h-5 w-5 ${kpiFilter === 'billed' ? 'text-white' : 'text-emerald-600'}`} />
-                        </div>
-                        <div>
-                            <p className="text-[11px] font-bold uppercase text-muted-foreground tracking-wide">Billed CNS</p>
-                            <p className="text-lg font-black text-emerald-700">{totals.billedCount}</p>
-                            <p className="text-[10px] text-emerald-600">₹{fmt(totals.billedFreight)}</p>
-                        </div>
-                    </div>
-                </button>
-                <button
-                    type="button"
-                    onClick={() => toggleKpiFilter('unbilled')}
-                    className={`text-left rounded-xl border-2 shadow-md bg-white transition-all hover:shadow-lg ${kpiFilter === 'unbilled' ? 'border-amber-500 ring-2 ring-amber-200' : 'border-transparent'}`}
-                >
-                    <div className="p-4 flex items-start gap-3">
-                        <div className={`h-10 w-10 rounded-lg flex items-center justify-center shrink-0 ${kpiFilter === 'unbilled' ? 'bg-amber-500' : 'bg-amber-50'}`}>
-                            <AlertCircle className={`h-5 w-5 ${kpiFilter === 'unbilled' ? 'text-white' : 'text-amber-600'}`} />
-                        </div>
-                        <div>
-                            <p className="text-[11px] font-bold uppercase text-muted-foreground tracking-wide">Unbilled CNS</p>
-                            <p className="text-lg font-black text-amber-700">{totals.unbilledCount}</p>
-                            <p className="text-[10px] text-amber-600">₹{fmt(totals.unbilledFreight)}</p>
-                        </div>
-                    </div>
-                </button>
-                <div className="rounded-xl border-2 border-transparent shadow-md bg-white">
-                    <div className="p-4 flex items-start gap-3">
-                        <div className="h-10 w-10 rounded-lg flex items-center justify-center shrink-0 bg-indigo-50">
-                            <DollarSign className="h-5 w-5 text-indigo-600" />
-                        </div>
-                        <div>
-                            <p className="text-[11px] font-bold uppercase text-muted-foreground tracking-wide">Total Freight</p>
-                            <p className="text-lg font-black text-indigo-700">₹{fmt(totals.totalFreight)}</p>
-                        </div>
-                    </div>
-                </div>
+                ))}
             </div>
 
             {/* CNS Table — ledger style */}
-            <Card className="border shadow-lg overflow-hidden bg-card/60 backdrop-blur-xl border-border/40">
-                <CardHeader className="flex flex-row items-center justify-between pb-2 px-6 border-b bg-muted/20">
-                    <CardTitle className="text-lg font-bold flex items-center gap-2">
-                        <Truck className="h-5 w-5 text-primary" /> CNS List
-                    </CardTitle>
-                    <div className="relative w-72">
-                        <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                        <Input
-                            placeholder="Filter table content..."
-                            className="pl-9 h-9 bg-background"
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                        />
-                    </div>
-                </CardHeader>
+            <Card className="rounded-md py-0 gap-0 border shadow-sm overflow-hidden bg-card/60 backdrop-blur-xl border-border/40">
                 <CardContent className="p-0">
                     <div className="overflow-x-auto">
-                        <Table>
+                        <Table aria-label="CNS list">
                             <TableHeader className="bg-muted/40 border-b">
                                 <TableRow className="hover:bg-transparent">
                                     <TableHead className="font-bold cursor-pointer select-none hover:bg-muted/60 transition-colors" onClick={() => toggleSort('booking_branch')}>
@@ -970,7 +862,7 @@ export default function ConsignmentsPage() {
                                                 {item.consignor_name || '—'}
                                             </TableCell>
                                             <TableCell className="text-center">
-                                                <span className="font-mono text-xs font-bold">{item.total_qty ?? 0}</span>
+                                                <span className="font-mono text-xs font-bold">{item.total_qty == null ? 0 : item.total_qty}</span>
                                             </TableCell>
                                             <TableCell className="text-right font-mono text-xs font-bold">
                                                 {Number(item.actual_weight || 0).toLocaleString()} {item.load_unit?.toLowerCase() || 'kg'}
@@ -1055,19 +947,7 @@ export default function ConsignmentsPage() {
                         </Table>
                     </div>
 
-                    {filteredData.length > 0 && (
-                        <div className="px-6 py-4 border-t bg-muted/20 grid grid-cols-12 gap-2 text-xs font-bold text-muted-foreground uppercase tracking-wider">
-                            <div className="col-span-4">Total ({filteredData.length} CNS)</div>
-                            <div className="col-span-3" />
-                            <div className="text-right font-mono text-emerald-700">{totals.billedCount} billed</div>
-                            <div className="text-right font-mono text-amber-700">{totals.unbilledCount} unbilled</div>
-                            <div className="text-right font-mono text-primary col-span-2">₹{fmt(totals.totalFreight)}</div>
-                            <div className="col-span-2" />
-                        </div>
-                    )}
-
-                    {/* Enhanced Pagination */}
-                    <div className="px-6 py-4 flex items-center justify-between border-t bg-muted/5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2">
                         <div className="flex items-center gap-4 text-xs text-muted-foreground font-medium">
                             <span>
                                 Showing{' '}
@@ -1084,7 +964,7 @@ export default function ConsignmentsPage() {
                                     value={String(rowsPerPage)}
                                     onValueChange={(val) => setRowsPerPage(Number(val))}
                                 >
-                                    <SelectTrigger className="h-7 w-16 bg-background">
+                                    <SelectTrigger size="sm" className="w-16 bg-background">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -1103,11 +983,11 @@ export default function ConsignmentsPage() {
                                 size="sm"
                                 disabled={currentPage === 1}
                                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                                className="h-8 px-4 text-xs font-bold uppercase tracking-wider"
+                                className="h-8 px-2 text-xs"
                             >
                                 Previous
                             </Button>
-                            <div className="flex gap-1">
+                            <div className="hidden gap-1 sm:flex">
                                 {getPageNumbers().map((page) => (
                                     <Button
                                         key={page}
@@ -1127,9 +1007,9 @@ export default function ConsignmentsPage() {
                             <Button
                                 variant="outline"
                                 size="sm"
-                                disabled={currentPage === totalPages}
+                                disabled={currentPage >= totalPages}
                                 onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                                className="h-8 px-4 text-xs font-bold uppercase tracking-wider hover:border-primary hover:text-primary"
+                                className="h-8 px-2 text-xs hover:border-primary hover:text-primary"
                             >
                                 Next
                             </Button>
