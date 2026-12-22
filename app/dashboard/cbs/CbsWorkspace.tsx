@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { Receipt, Truck, Wallet, FileText } from 'lucide-react';
 import { PartyAutocomplete } from '@/components/PartyAutocomplete';
 import { DocumentPicker, sourceLabels, type Source } from './DocumentPicker';
@@ -158,6 +159,7 @@ export default function CbsWorkspace({
     receiptPage,
     initialBranch = '',
 }: { entryMode?: boolean; onAccount?: boolean; receiptPage?: 'new' | 'list'; initialBranch?: string }) {
+    const searchParams = useSearchParams();
     const [preset, setPreset] = useState<Preset>();
     const [section, setSection] = useState<'menu' | 'account' | 'adjustments'>(onAccount ? 'account' : 'menu');
 
@@ -165,9 +167,11 @@ export default function CbsWorkspace({
     const [branch, setBranch] = useState(initialBranch);
     const [statementId, setStatementId] = useState('');
     useEffect(() => {
-        const requested = new URLSearchParams(window.location.search).get('statement');
+        const requested = searchParams.get('statement');
+        const requestedBranch = searchParams.get('branch');
         if (requested) setStatementId(requested);
-    }, []);
+        if (requestedBranch && requestedBranch !== branch) setBranch(requestedBranch);
+    }, [searchParams, branch]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [search, setSearch] = useState('');
@@ -338,9 +342,7 @@ export default function CbsWorkspace({
                     {onAccount || receiptPage ? (
                         <Link className="text-primary hover:underline" href="/dashboard/cbs/entry">CBS Entry</Link>
                     ) : (
-                        <Button variant="link" className="h-6 p-0 text-xs" onClick={() => setSection('menu')}>
-                            CBS Entry
-                        </Button>
+                        <span className="text-muted-foreground">CBS Entry</span>
                     )}
                     {(section === 'account' || section === 'adjustments') && <span>/ On Account Entry</span>}
                     {receiptPage === 'list' && <span>/ Money Receipt Entry</span>}
@@ -423,13 +425,13 @@ export default function CbsWorkspace({
                                     {
                                         title: 'Money Receipt Entry',
                                         icon: Receipt,
-                                        detail: 'Collect against CNs or bills',
-                                        href: '/dashboard/cbs/entry/receipts?branch=' + encodeURIComponent(branch),
+                                        detail: 'Collect against CNs or bills. You can also receive party advances here.',
+                                        href: '/dashboard/cbs/entry/receipts/new?branch=' + encodeURIComponent(branch),
                                     },
                                     {
                                         title: presets.account.title,
                                         icon: Wallet,
-                                        detail: 'Adjust advances against bills or CNs',
+                                        detail: 'Apply a party advance to bills or CNs',
                                         href: '/dashboard/cbs/entry/on-account?branch=' + encodeURIComponent(branch),
                                     },
                                     {
