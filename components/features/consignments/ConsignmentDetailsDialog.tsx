@@ -368,11 +368,11 @@ body { font-family: Tinos, "Times New Roman", serif; font-size: 11px; color: #11
 .footer { display:flex; justify-content:space-between; padding:10px 12px; align-items:flex-end; }
 .copy-title { text-align:center; font-size: 24px; font-weight: 800; color:#163082; letter-spacing: 1px; border-bottom: 1px solid #1d2f7a; padding: 0 0 6px; margin: -4px -6px 6px; }
 .address-wrap { padding-top: 2px; }
-.address-line { border-bottom: 1px solid #1d2f7a; min-height: 40px; padding: 5px 8px 10px; display:flex; align-items:flex-end; gap:8px; line-height:1.12; }
+.address-line { border-bottom: 1px solid #1d2f7a; min-height: 40px; padding: 8px; display:flex; align-items:center; gap:8px; line-height:1.12; }
 .address-line.tall { min-height: 50px; padding: 7px 8px 12px; align-items:center; }
 .address-label { font-size: 13px; color: ${PDF_HEADER_TITLE_COLOR}; flex:none; font-weight:700; }
 .address-value { flex:1; min-width:0; font-size:16px; overflow-wrap:anywhere; }
-.address-value.small { font-size:13px; }
+.address-value.small { font-size:12px; line-height:1.25; }
 .payable-cell { padding-bottom: 8px !important; min-height: 40px; }
 .payable-line { display:flex; gap:8px; align-items:baseline; justify-content:flex-start; flex-wrap:nowrap; margin-top: 7px; }
 .payable-option { display:inline-flex; align-items:baseline; gap:3px; font-size: 11px; line-height: 1; white-space: nowrap; }
