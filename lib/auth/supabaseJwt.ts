@@ -19,7 +19,29 @@ export function resolveJwtSecret(): string {
             + 'Find it in Supabase Dashboard → Project Settings → API → JWT Secret.',
         );
     }
-    return secret.trim();
+    const normalizedSecret = secret.trim();
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '';
+    const parts = anonKey.split('.');
+    if (parts.length === 3) {
+        let algorithm: string | undefined;
+        try {
+            algorithm = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8')).alg;
+        } catch {
+            // Publishable keys and non-JWT keys cannot be checked this way.
+        }
+        if (algorithm === 'HS256') {
+            const expectedSignature = createHmac('sha256', normalizedSecret)
+                .update(`${parts[0]}.${parts[1]}`)
+                .digest('base64url');
+            if (expectedSignature !== parts[2]) {
+                throw new Error(
+                    'SUPABASE_JWT_SECRET does not match this Supabase project. '
+                    + 'Use the JWT secret from the project in NEXT_PUBLIC_SUPABASE_URL, then restart the server.',
+                );
+            }
+        }
+    }
+    return normalizedSecret;
 }
 
 /**

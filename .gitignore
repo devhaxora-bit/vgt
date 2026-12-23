@@ -13,4 +13,5 @@ supabase/.temp
 .gitmessage
 .cursorrules
 .next
+public/polyfills/legacy.js
 

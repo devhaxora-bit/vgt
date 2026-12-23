@@ -47,6 +47,9 @@ export async function createClient(): Promise<SupabaseClient> {
             },
         })
     } catch (error) {
+        if (error instanceof Error && error.message.includes('does not match this Supabase project')) {
+            throw error;
+        }
         if (!warnedMissingJwt) {
             warnedMissingJwt = true
             console.warn(
