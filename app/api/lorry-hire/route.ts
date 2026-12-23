@@ -33,10 +33,11 @@ export async function GET() {
         // Skip test fixtures and placeholder challans with no hire (e.g. default next-challan 300066955).
         if (!challanNo || challanNo.startsWith('TEST-') || hire <= 0) return [];
         const active = history.filter(p => p.challan_id === ch.id && p.active);
+        const recordedAdvance = roundMoney(active.filter(p => p.payment_type === 'ADVANCE').reduce((sum, p) => sum + Number(p.amount), 0));
         const paid = ch.broker_id
             ? (settled.get(ch.challan_no) || 0)
             : active.filter(p => p.payment_type !== 'ADVANCE').reduce((sum, p) => sum + Number(p.amount), 0);
-        return [{ ...ch, recorded_advance: roundMoney(active.filter(p => p.payment_type === 'ADVANCE').reduce((sum, p) => sum + Number(p.amount), 0)), paid_amount: roundMoney(paid), remaining: roundMoney(Math.max(getChallanNetPayable(ch) - paid, 0)) }];
+        return [{ ...ch, recorded_advance: recordedAdvance, paid_amount: roundMoney(paid), remaining: roundMoney(Math.max(getChallanNetPayable(ch) - paid, 0)) }];
     });
     return NextResponse.json({ challans: rows, payments: history, can_pay: auth.user.role.toLowerCase() === 'admin' });
 }

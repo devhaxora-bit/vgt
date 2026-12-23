@@ -123,7 +123,14 @@ export default function DashboardNav() {
                         { title: 'CNS Query', href: '/dashboard/query/cns' },
                         { title: 'Challan Query', href: '/dashboard/query/challan' },
                         { title: 'Bill Query', href: '/dashboard/query/bill' },
+                    ]
+                },
+                {
+                    title: 'CBS Queries',
+                    items: [
                         { title: 'Party Query', href: '/dashboard/query/party' },
+                        { title: 'Money Receipt Query', href: '/dashboard/cbs/entry/receipts?query=1' },
+                        { title: 'On-account Entry Query', href: '/dashboard/cbs/entry/on-account?query=1' },
                         { title: 'Truck Query', href: '/dashboard/query/truck' },
                     ]
                 }
@@ -150,8 +157,8 @@ export default function DashboardNav() {
                         { title: 'Money Receipt Entry', href: '/dashboard/cbs/entry/receipts/new' },
                         { title: 'On Account Entry', href: '/dashboard/cbs/entry/on-account' },
                         { title: 'Lorry Hire Entry', href: '/dashboard/lorry-hire' },
-                        { title: 'Voucher Entry', href: '/dashboard/cbs/entry' },
-                        { title: 'CBS Posting', href: '/dashboard/cbs' },
+                        { title: 'Voucher Entry', href: '/dashboard/cbs/entry/vouchers' },
+                        { title: 'CBS Entry', href: '/dashboard/cbs' },
                     ]
                 },
                 {

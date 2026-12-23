@@ -157,8 +157,9 @@ export default function CbsWorkspace({
     entryMode = false,
     onAccount = false,
     receiptPage,
+    voucherPage = false,
     initialBranch = '',
-}: { entryMode?: boolean; onAccount?: boolean; receiptPage?: 'new' | 'list'; initialBranch?: string }) {
+}: { entryMode?: boolean; onAccount?: boolean; receiptPage?: 'new' | 'list'; voucherPage?: boolean; initialBranch?: string }) {
     const searchParams = useSearchParams();
     const [preset, setPreset] = useState<Preset>();
     const [section, setSection] = useState<'menu' | 'account' | 'adjustments'>(onAccount ? 'account' : 'menu');
@@ -355,7 +356,7 @@ export default function CbsWorkspace({
                         </>
                     )}
                     <Link className="ml-auto text-primary hover:underline" href="/dashboard/cbs">
-                        CBS Posting →
+                        CBS Entry →
                     </Link>
                 </div>
                 {error && (
@@ -397,7 +398,7 @@ export default function CbsWorkspace({
                             {!canEdit && (
                                 <span className="text-sm text-muted-foreground">
                                     {data.can_post
-                                        ? 'Open a statement in CBS Posting to add entries.'
+                                        ? 'Open a statement in CBS Entry to add entries.'
                                         : 'View only'}
                                 </span>
                             )}
@@ -409,6 +410,8 @@ export default function CbsWorkspace({
                                 add={() => setSection('account')}
                                 advance={() => {setPreset('account'); setEntryDialog(true);}}
                                 refresh={load} />
+                        ) : voucherPage ? (
+                            statement ? <EntryDialog key={statement.id} inline preset="voucher" entries={data.entries} accounts={accounts} onAdded={onAdded} open onOpenChange={() => {}} statement={statement} entry={null} busy={busy || !canEdit} onSave={async (entry) => { await mutate({ action: 'save_voucher', entry }, 'Voucher posted to CBS'); }} /> : <p className="text-sm text-muted-foreground">Open a CBS statement for this branch to enter a voucher payment.</p>
                         ) : receiptPage ? (
                             <MoneyReceipts
                                 key={branch}
@@ -613,40 +616,7 @@ export default function CbsWorkspace({
                                     : 'Entries may be changed until CBS is closed.'}
                             </p>
                         </div>
-                        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                            <BalanceBlock label="Opening cash" value={Number(statement.opening_cash)} />
-                            <BalanceBlock
-                                label="Cash receipts / payments"
-                                value={`${money(totals.cashIn)} / ${money(totals.cashOut)}`}
-                            />
-                            <BalanceBlock label="Closing cash" value={closingCash} strong />
-                            <BalanceBlock label="Opening bank" value={Number(statement.opening_bank)} />
-                            <BalanceBlock
-                                label="Bank receipts / payments"
-                                value={`${money(totals.bankIn)} / ${money(totals.bankOut)}`}
-                            />
-                            <BalanceBlock label="Closing bank" value={closingBank} strong />
-                            <BalanceBlock
-                                label="Non-cash receipts / payments"
-                                value={`${money(totals.nonCashIn)} / ${money(totals.nonCashOut)}`}
-                            />
-                            <BalanceBlock label="Entries" value={data.entries.length} />
-                        </div>
                     </div>
-                    <BankBalances
-                        key={statement.id}
-                        accounts={accounts}
-                        statement={statement}
-                        entries={data.entries}
-                        canEdit={canEdit}
-                        busy={busy}
-                        save={(amounts) =>
-                            mutate(
-                                { action: 'allocate_bank', statement_id: statement.id, amounts },
-                                'Opening balances saved',
-                            )
-                        }
-                    />
                     <Tabs value={tab} onValueChange={setTab}>
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <TabsList>
@@ -664,113 +634,30 @@ export default function CbsWorkspace({
                                         onChange={(event) => setSearch(event.target.value)}
                                     />
                                 </div>
-                                {canEdit && (
-                                    <Button
-                                        onClick={() => {
-                                            setEditing(null);
-                                            setEntryDialog(true);
-                                        }}
-                                    >
-                                        <Plus className="mr-2 size-4" />
-                                        Add entry
-                                    </Button>
-                                )}
                             </div>
                         </div>
-                        <TabsContent value="cbs" className="mt-3 overflow-x-auto rounded-md border">
-                            <table className="w-full min-w-[1200px] border-collapse text-xs sm:text-sm">
-                                <thead className="bg-muted/60 text-left">
-                                    <tr className="border-b">
-                                        <th rowSpan={2} className="px-3 py-3">
-                                            #
-                                        </th>
-                                        <th rowSpan={2} className="min-w-64 px-3">
-                                            Description
-                                        </th>
-                                        <th rowSpan={2} className="px-3">
-                                            Document no.
-                                        </th>
-                                        <th colSpan={2} className="border-l px-3 text-center">
-                                            Accounting codes
-                                        </th>
-                                        <th colSpan={3} className="border-l px-3 text-center">
-                                            Receipt
-                                        </th>
-                                        <th colSpan={3} className="border-l px-3 text-center">
-                                            Payment
-                                        </th>
-                                        <th rowSpan={2} className="px-3">
-                                            Actions
-                                        </th>
-                                    </tr>
-                                    <tr className="border-b">
-                                        <th className="border-l px-3 py-2">Account</th>
-                                        <th className="px-3">Cost</th>
-                                        {['Cash', 'Bank', 'Non-cash', 'Cash', 'Bank', 'Non-cash'].map(
-                                            (label, index) => (
-                                                <th
-                                                    key={`${label}-${index}`}
-                                                    className={`${index === 0 || index === 3 ? 'border-l ' : ''}px-3 text-right`}
-                                                >
-                                                    {label}
-                                                </th>
-                                            ),
-                                        )}
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {grouped.length === 0 && (
-                                        <tr>
-                                            <td
-                                                colSpan={12}
-                                                className="px-4 py-10 text-center text-muted-foreground"
-                                            >
-                                                No matching entries.
-                                            </td>
-                                        </tr>
-                                    )}
-                                    {grouped.map((group) => (
-                                        <FragmentGroup
-                                            key={group.key}
-                                            label={group.label}
-                                            rows={group.rows}
-                                            all={data.entries}
-                                            canEdit={canEdit}
-                                            onEdit={(entry) => {
-                                                setEditing(entry);
-                                                setEntryDialog(true);
-                                            }}
-                                            onRemove={(entry) => {
-                                                if (window.confirm(`Remove CBS entry “${entry.particulars}”?`))
-                                                    void mutate(
-                                                        { action: 'remove', id: entry.id },
-                                                        'Entry removed',
-                                                    );
-                                            }}
-                                        />
-                                    ))}
-                                </tbody>
-                                <tfoot>
-                                    <tr className="border-t-2 bg-muted/30 font-semibold">
-                                        <td colSpan={5} className="px-3 py-3 text-right">
-                                            Day total
-                                        </td>
-                                        {[
-                                            totals.cashIn,
-                                            totals.bankIn,
-                                            totals.nonCashIn,
-                                            totals.cashOut,
-                                            totals.bankOut,
-                                            totals.nonCashOut,
-                                        ].map((value, index) => (
-                                            <td key={index} className="px-3 text-right">
-                                                {money(value)}
-                                            </td>
-                                        ))}
-                                        <td />
-                                    </tr>
-                                </tfoot>
-                            </table>
+                        <TabsContent value="cbs" className="mt-3">
+                            <div className="grid items-stretch gap-3 lg:grid-cols-2">
+                                {(['RECEIPT', 'PAYMENT'] as const).map((direction) => {
+                                    const rows = filtered.filter((entry) => entry.direction === direction);
+                                    const total = direction === 'RECEIPT' ? totals.cashIn + totals.bankIn + totals.nonCashIn : totals.cashOut + totals.bankOut + totals.nonCashOut;
+                                    return <section key={direction} className="flex h-[390px] min-w-0 flex-col overflow-hidden rounded-md border border-primary/20">
+                                        <h3 className="border-b border-primary bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">{direction === 'RECEIPT' ? 'Credits · Receipts' : 'Debits · Payments'}</h3>
+                                        <table className="h-full w-full table-fixed text-xs">
+                                            <thead className="border-b text-left"><tr>{['Type', 'Reference', 'Description', 'Account', 'Amount'].map((label) => <th key={label} className="px-3 py-2">{label}</th>)}</tr></thead>
+                                            <tbody>{rows.map((entry) => <tr key={entry.id} className="h-8 border-b border-[var(--table-cell-border)] align-middle transition-colors even:bg-[var(--table-row-even)] hover:bg-[var(--table-row-hover)]">
+                                                <td className="truncate px-2 py-1">{categories[entry.category] || entry.category}</td>
+                                                <td className="truncate px-2 py-1">{entry.doc_ref || '—'}</td>
+                                                <td className="truncate px-2 py-1">{entry.particulars}</td>
+                                                <td className="truncate px-2 py-1">{entry.channel === 'BANK' ? accountDescription(entry) : entry.channel === 'CASH' ? 'Cash' : 'Non-cash'}</td>
+                                                <td className="whitespace-nowrap px-2 py-1 text-right font-semibold">{money(entry.amount)}</td>
+                                            </tr>)}</tbody>
+                                            <tbody aria-hidden="true"><tr><td colSpan={5} className="h-full p-0" /></tr></tbody>
+                                            <tfoot className="sticky bottom-0 mt-auto border-t-2 border-primary/30 bg-primary/5 font-semibold text-primary"><tr><td colSpan={4} className="px-3 py-3">Total {direction === 'RECEIPT' ? 'credits' : 'debits'}</td><td className="whitespace-nowrap px-3 py-3 text-right">{money(total)}</td></tr></tfoot>
+                                        </table>
+                                    </section>;
+                                })}
+                            </div>
                         </TabsContent>
                         <TabsContent value="bank" className="mt-3 overflow-x-auto rounded-md border">
                             <table className="w-full min-w-[760px] text-sm">
@@ -828,6 +715,29 @@ export default function CbsWorkspace({
                             </table>
                         </TabsContent>
                     </Tabs>
+                    <section className="rounded-md border p-3">
+                        <h3 className="mb-3 text-sm font-semibold">Opening and closing balances</h3>
+                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                            <BalanceBlock label="Opening cash" value={Number(statement.opening_cash)} />
+                            <BalanceBlock label="Opening bank" value={Number(statement.opening_bank)} />
+                            <BalanceBlock label="Closing cash" value={closingCash} strong />
+                            <BalanceBlock label="Closing bank" value={closingBank} strong />
+                        </div>
+                    </section>
+                    <BankBalances
+                        key={statement.id}
+                        accounts={accounts}
+                        statement={statement}
+                        entries={data.entries}
+                        canEdit={canEdit}
+                        busy={busy}
+                        save={(amounts) =>
+                            mutate(
+                                { action: 'allocate_bank', statement_id: statement.id, amounts },
+                                'Opening balances saved',
+                            )
+                        }
+                    />
                 </>
             )}
             {statement && (
@@ -1037,6 +947,7 @@ function FragmentGroup({
 }
 
 function EntryDialog({
+    inline = false,
     preset,
     entries,
     accounts,
@@ -1048,6 +959,7 @@ function EntryDialog({
     busy,
     onSave,
 }: {
+    inline?: boolean;
     preset?: Preset;
     entries: Entry[];
     accounts: BankAccount[];
@@ -1121,10 +1033,8 @@ function EntryDialog({
             bank_name: lockedMode ? old.bank_name : '',
         }));
     };
-    return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
-                <DialogHeader>
+    const content = <>
+                {inline ? <div><h1 className="text-base font-semibold">Voucher payment entry</h1><p className="text-xs text-muted-foreground">Record an expense or payment against the selected branch CBS.</p></div> : <DialogHeader>
                     <DialogTitle>
                         {entry ? 'Edit CBS entry' : preset ? presets[preset].title : 'Add CBS entry'}
                     </DialogTitle>
@@ -1133,7 +1043,7 @@ function EntryDialog({
                             ? 'Receive an advance without allocating it to a bill.'
                             : 'Enter the amount received or paid. Select a bill, CN or challan to fill in the details automatically.'}
                     </DialogDescription>
-                </DialogHeader>
+                </DialogHeader>}
                 <form
                     className="space-y-4"
                     onSubmit={(event) => {
@@ -1161,8 +1071,8 @@ function EntryDialog({
                             />
                         </div>
                     ) : (
-                        <div className="grid gap-3 min-[380px]:grid-cols-2 md:grid-cols-3">
-                            <div className="min-w-0 space-y-2">
+                        <div className={`grid gap-3 min-[380px]:grid-cols-2 ${preset === 'voucher' ? '' : 'md:grid-cols-3'}`}>
+                            {preset !== 'voucher' && <div className="min-w-0 space-y-2">
                                 <Label>Entry type</Label>
                                 <Select
                                     value={form.direction}
@@ -1179,7 +1089,7 @@ function EntryDialog({
                                         <SelectItem value="PAYMENT">Paid (−)</SelectItem>
                                     </SelectContent>
                                 </Select>
-                            </div>
+                            </div>}
                             <div className="min-w-0 space-y-2">
                                 <Label>Purpose</Label>
                                 <Select
@@ -1199,7 +1109,7 @@ function EntryDialog({
                                     </SelectContent>
                                 </Select>
                             </div>
-                            <div className="min-w-0 space-y-2">
+                            {preset !== 'voucher' && <div className="min-w-0 space-y-2">
                                 <Label>Link to document</Label>
                                 <Select
                                     value={form.source_type || 'MANUAL'}
@@ -1230,7 +1140,7 @@ function EntryDialog({
                                             ))}
                                     </SelectContent>
                                 </Select>
-                            </div>
+                            </div>}
                         </div>
                     )}
                     {preset === 'hire' && (
@@ -1380,10 +1290,10 @@ function EntryDialog({
                             />
                         </div>
                         <div className="space-y-2">
-                            <Label>{preset === 'account' ? 'Party code' : 'Document no. (optional)'}</Label>
+                            <Label>{preset === 'voucher' ? 'Voucher number' : preset === 'account' ? 'Party code' : 'Document no. (optional)'}</Label>
                             <Input
-                                placeholder="Bill, CN, challan or voucher no."
-                                readOnly={preset === 'account'}
+                                placeholder={preset === 'voucher' ? 'Assigned automatically on save' : 'Bill, CN, challan or voucher no.'}
+                                readOnly={preset === 'account' || preset === 'voucher'}
                                 value={form.doc_ref}
                                 onChange={(event) => set('doc_ref', event.target.value)}
                             />
@@ -1474,9 +1384,9 @@ function EntryDialog({
                         </p>
                     )}
                     <div className="flex justify-end gap-2">
-                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                        {!inline && <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                             Cancel
-                        </Button>
+                        </Button>}
                         <Button
                             type="submit"
                             disabled={
@@ -1491,9 +1401,9 @@ function EntryDialog({
                         </Button>
                     </div>
                 </form>
-            </DialogContent>
-        </Dialog>
-    );
+    </>;
+    if (inline) return <section className="space-y-3 rounded-md border bg-background p-3">{content}</section>;
+    return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">{content}</DialogContent></Dialog>;
 }
 
 function AdjustmentEditor({

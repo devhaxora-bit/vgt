@@ -117,10 +117,6 @@ export function OnAccount(props: Props) {
                     {list ? 'On account adjustments' : 'Credit voucher · On account adjustment'}
                 </h1>
                 <div className="flex flex-wrap gap-2">
-                    <Button size="sm" variant="outline" disabled={!canEdit} onClick={advance}>
-                        <Plus />
-                        Receive advance
-                    </Button>
                     {list ? (
                         <Button size="sm" disabled={!canEdit} onClick={add}>
                             <Plus />
@@ -379,11 +375,7 @@ function Form({
         <fieldset disabled={busy || !canEdit} className="min-w-0 space-y-3">
             <fieldset className={box}>
                 <legend className={legend}>Basic details</legend>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1.2fr_2fr_2fr]">
-                    <Label className="block space-y-1">
-                        CBS branch
-                        <Input readOnly value={branch} />
-                    </Label>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.2fr_2fr_2fr]">
                     <div className="space-y-1">
                         <Label>Adjustment date</Label>
                         <DatePicker className="w-full" disabled value={statement?.statement_date} />
@@ -422,7 +414,7 @@ function Form({
                 <div className="grid items-center gap-3 md:grid-cols-3">
                     <Choices
                         label="Through"
-                        options={{ MR: 'On account MR', ADVICE: 'Advice' }}
+                        options={{ MR: 'On account MR', ADVICE: 'Bank transfer reference' }}
                         value={through}
                         change={(v) => {
                             setThrough(v);
@@ -433,7 +425,7 @@ function Form({
                         <Input
                             aria-label="Advance search"
                             disabled={!party}
-                            placeholder={party ? 'Search ADV no. or bank reference' : 'Select a party first'}
+                            placeholder={party ? 'Search MR no. or bank transfer reference' : 'Select a party first'}
                             value={search}
                             onChange={(e) => {
                                 setSearch(e.target.value);

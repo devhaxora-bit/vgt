@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { requireAuthz } from '@/lib/server/requireAuthz';
 import { cbsEntrySchema } from '@/lib/schemas/cbs.schema';
@@ -9,7 +10,7 @@ const openSchema = z.object({
     opening_bank: z.number().finite().optional(),
 });
 const closeSchema = z.object({ action: z.literal('close'), statement_id: z.uuid() });
-const saveSchema = z.object({ action: z.literal('save'), id: z.uuid().optional(), entry: cbsEntrySchema });
+const saveSchema = z.object({ action: z.enum(['save', 'save_voucher']), id: z.uuid().optional(), entry: cbsEntrySchema });
 const removeSchema = z.object({ action: z.literal('remove'), id: z.uuid() });
 const bankSchema = z.object({
     branch_code: z.string().min(1).max(20),
@@ -40,7 +41,7 @@ export async function GET(request: Request) {
         .select('*').eq('branch_code', branch).order('statement_date', { ascending: false }).limit(60);
     if (statementsError) return NextResponse.json({ error: statementsError.message }, { status: 500 });
     const requestedId = searchParams.get('statement');
-    const selected = (statements || []).find((s) => s.id === requestedId) || statements?.[0] || null;
+    const selected = (statements || []).find((s) => s.id === requestedId) || statements?.find((s) => s.status === 'OPEN') || statements?.[0] || null;
     const { data: entries, error: entriesError } = selected
         ? await auth.supabase.from('cbs_entries').select('*').eq('statement_id', selected.id).order('entry_date').order('created_at').order('id')
         : { data: [], error: null };
@@ -95,9 +96,16 @@ export async function POST(request: Request) {
         const { data, error } = await auth.supabase.rpc('cbs_close_statement', { p_id: parsed.data.statement_id });
         return error ? NextResponse.json({ error: error.message }, { status: 400 }) : NextResponse.json(data);
     }
-    if (action === 'save') {
+    if (action === 'save' || action === 'save_voucher') {
         const parsed = saveSchema.safeParse(body);
         if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message }, { status: 400 });
+        if (action === 'save_voucher') {
+            if (parsed.data.id) return NextResponse.json({ error: 'Use the CBS entry to edit an existing voucher' }, { status: 400 });
+            parsed.data.entry.direction = 'PAYMENT';
+            parsed.data.entry.source_type = null;
+            parsed.data.entry.source_id = null;
+            parsed.data.entry.doc_ref = `VCH-${randomUUID().toUpperCase()}`;
+        }
         const { data: statement, error: statementError } = await auth.supabase.from('cbs_statements')
             .select('id,branch_code,statement_date,status').eq('id', parsed.data.entry.statement_id).single();
         if (statementError || !statement) return NextResponse.json({ error: 'CBS not found' }, { status: 404 });

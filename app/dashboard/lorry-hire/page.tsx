@@ -36,6 +36,11 @@ const fmtDate = (value?: string | null) => {
 };
 
 const money = (v: number) => `₹${formatMoney(v)}`;
+const emptyChallan: LorryHireChallan = {
+    id: '', challan_no: '', vehicle_no: '', date_from: '', origin_branch_code: '',
+    owner_name: null, broker_name: null, total_hire_amount: 0, extra_hire_amount: 0,
+    advance_amount: 0, less_tds: 0, recorded_advance: 0, paid_amount: 0, remaining: 0,
+};
 
 export default function LorryHirePage() {
     const router = useRouter();
@@ -145,260 +150,38 @@ export default function LorryHirePage() {
     };
 
     return (
-        <div className="space-y-3 p-3">
-            <div className="text-xs text-muted-foreground">Finance &amp; Accounts / CBS / Lorry hire</div>
-            <h1 className="text-lg font-semibold">Lorry hire payments</h1>
-            <div className="flex flex-wrap items-end gap-2">
-                <Select value={branchFilter} onValueChange={setBranchFilter}>
-                    <SelectTrigger className="w-48"><SelectValue placeholder="Branch" /></SelectTrigger>
-                    <SelectContent><SelectItem value="all">All available branches</SelectItem>
-                        {Array.from(new Set(data.challans.map((c) => c.origin_branch_code))).map((b) => <SelectItem key={b} value={b}>{b}</SelectItem>)}
-                    </SelectContent>
-                </Select>
-                <DatePicker value={from} onChange={setFrom} placeholder="Challan date from" />
-                <DatePicker value={to} onChange={setTo} placeholder="Challan date to" />
-                <Button variant="outline" onClick={() => { setFrom(''); setTo(''); setSearch(''); setBranchFilter('all'); }}>Reset</Button>
+        <main className="space-y-2 p-2 sm:px-3">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                <span className="text-muted-foreground">Finance &amp; Accounts / CBS /</span>
+                <h1 className="text-sm font-semibold">Lorry hire payment entry</h1>
             </div>
-            {error && <p role="alert" className="rounded-md border border-destructive p-3 text-destructive">{error}</p>}
-            <Input
-                aria-label="Search challans or lorries"
-                placeholder="Search challan, lorry, owner, broker, CN or branch…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-            />
-            <div className="overflow-hidden rounded-md border">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>Challan</TableHead>
-                            <TableHead>Date</TableHead>
-                            <TableHead>Lorry</TableHead>
-                            <TableHead>Name</TableHead>
-                            <TableHead>Linked CNs</TableHead>
-                            <TableHead>Branch</TableHead>
-                            <TableHead>Hire</TableHead>
-                            <TableHead>Advance</TableHead>
-                            <TableHead>TDS</TableHead>
-                            <TableHead>Payments recorded</TableHead>
-                            <TableHead>Balance left</TableHead>
-                            <TableHead className="text-right">Actions</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {loading ? (
-                            <TableRow><TableCell colSpan={12}>Loading challans…</TableCell></TableRow>
-                        ) : paged.length === 0 ? (
-                            <TableRow><TableCell colSpan={12}>No matching active challans.</TableCell></TableRow>
-                        ) : paged.map((ch) => (
-                            <TableRow
-                                key={ch.id}
-                                data-state={selectedId === ch.id ? 'selected' : undefined}
-                            >
-                                <TableCell className="font-medium">
-                                    <QueryRefLink
-                                        title="View challan"
-                                        loading={openingChallanId === ch.id}
-                                        onClick={() => void openChallanDetails(ch)}
-                                    >
-                                        {ch.challan_no}
-                                    </QueryRefLink>
-                                </TableCell>
-                                <TableCell>{fmtDate(ch.date_from)}</TableCell>
-                                <TableCell>{ch.vehicle_no}</TableCell>
-                                <TableCell>{ch.broker_name || ch.owner_name || '—'}</TableCell>
-                                <TableCell onClick={(event) => event.stopPropagation()}>
-                                    <ChallanLinkedCnsCell
-                                        linkedCnNos={ch.linked_cn_nos}
-                                        onOpenCn={setViewingCn}
-                                    />
-                                </TableCell>
-                                <TableCell>{ch.origin_branch_code}</TableCell>
-                                <TableCell>{money(Number(ch.total_hire_amount) + Number(ch.extra_hire_amount))}</TableCell>
-                                <TableCell>{money(ch.advance_amount)}</TableCell>
-                                <TableCell>{money(ch.less_tds)}</TableCell>
-                                <TableCell>{money(ch.paid_amount)}</TableCell>
-                                <TableCell className="font-semibold">{money(ch.remaining)}</TableCell>
-                                <TableCell className="text-right">
-                                    <div className="flex justify-end gap-3">
-                                        <button
-                                            type="button"
-                                            className="text-xs text-primary hover:underline disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline"
-                                            disabled={!data.can_pay || ch.remaining === 0}
-                                            onClick={() => selectChallan(ch, 'advance')}
-                                        >
-                                            Add Advance
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className="text-xs text-primary hover:underline disabled:cursor-not-allowed disabled:text-muted-foreground"
-                                            disabled={!data.can_pay}
-                                            onClick={() => selectChallan(ch, 'balance')}
-                                        >
-                                            Add Balance
-                                        </button>
-                                        <button type="button" className="text-xs text-primary hover:underline" onClick={() => selectChallan(ch, 'payments')}>
-                                            Payments
-                                        </button>
-                                    </div>
-                                </TableCell>
-                            </TableRow>
-                        ))}
-                    </TableBody>
-                </Table>
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t bg-muted/5 px-4 py-3">
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                        <span>
-                            Showing <strong>{filtered.length === 0 ? 0 : (page - 1) * rowsPerPage + 1}</strong>
-                            {' '}–{' '}
-                            <strong>{Math.min(page * rowsPerPage, filtered.length)}</strong>
-                            {' '}of <strong>{filtered.length}</strong> challans
-                        </span>
-                        <div className="flex items-center gap-2">
-                            <span>Show</span>
-                            <Select value={String(rowsPerPage)} onValueChange={(val) => setRowsPerPage(Number(val))}>
-                                <SelectTrigger className="h-7 w-16 bg-background">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="10">10</SelectItem>
-                                    <SelectItem value="25">25</SelectItem>
-                                    <SelectItem value="50">50</SelectItem>
-                                    <SelectItem value="100">100</SelectItem>
-                                </SelectContent>
-                            </Select>
-                            <span>rows</span>
-                        </div>
-                    </div>
-                    <div className="flex gap-2">
-                        <Button variant="outline" size="sm" disabled={page === 1} onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}>
-                            Previous
-                        </Button>
-                        {pageNumbers.map((pageNo) => (
-                            <Button
-                                key={pageNo}
-                                variant="outline"
-                                size="sm"
-                                className={pageNo === page ? 'bg-primary text-primary-foreground border-primary hover:bg-primary/90' : ''}
-                                onClick={() => setCurrentPage(pageNo)}
-                            >
-                                {pageNo}
-                            </Button>
-                        ))}
-                        <Button variant="outline" size="sm" disabled={page === totalPages} onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}>
-                            Next
-                        </Button>
-                    </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border px-2 py-2 text-sm">
+            <div className="relative flex min-w-0 flex-1 items-center gap-2 sm:max-w-lg">
+                <label htmlFor="challan-search" className="shrink-0 text-xs font-medium">Challan no.</label>
+                <Input id="challan-search" className="h-8 min-w-0 text-sm" autoComplete="off" placeholder="Search challan, vehicle or owner" value={search} onChange={(e) => { setSearch(e.target.value); setSelectedId(''); }} />
+                {search.trim() && !selected && <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-md border bg-background shadow-sm" role="listbox" aria-label="Matching challans">
+                    {filtered.slice(0, 20).map((ch) => <button type="button" role="option" aria-selected={false} key={ch.id} className="block w-full border-b px-3 py-2 text-left text-sm hover:bg-muted" onClick={() => { setSelectedId(ch.id); setSearch(ch.challan_no); }}>
+                        <strong>{ch.challan_no}</strong> · {ch.vehicle_no} · {ch.owner_name || ch.broker_name || '—'} · {ch.origin_branch_code} · {money(ch.remaining)} left
+                    </button>)}
+                    {!filtered.length && !loading && <p className="p-3 text-sm text-muted-foreground">No matching challan found.</p>}
+                </div>}
+            </div>
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                    <span className="font-medium">Payment</span>
+                    <label className="flex items-center gap-1.5"><input type="radio" name="hire-payment-type" checked={payTab === 'advance'} onChange={() => setPayTab('advance')} /> Advance</label>
+                    <label className="flex items-center gap-1.5"><input type="radio" name="hire-payment-type" checked={payTab !== 'advance'} onChange={() => setPayTab('balance')} /> Balance</label>
+                    {selected && <Button className="h-8 px-2 text-xs" size="sm" type="button" variant="outline" onClick={() => { setSelectedId(''); setSearch(''); }}>Change challan</Button>}
                 </div>
             </div>
-            {selected && (
-                <Dialog open={isPaymentDialogOpen} onOpenChange={setIsPaymentDialogOpen}>
-                    <DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl">
-                        <DialogHeader className="shrink-0 border-b px-5 py-5 pr-12 text-left sm:px-6">
-                            <DialogTitle>{payTab === 'advance' ? 'Add advance' : payTab === 'balance' ? 'Add balance payment' : 'Payment history'} · {selected.challan_no}</DialogTitle>
-                            <DialogDescription>{selected.vehicle_no} · {fmtDate(selected.date_from)} · {selected.broker_name || selected.owner_name || '—'} · {selected.origin_branch_code}</DialogDescription>
-                        </DialogHeader>
-                        <div className="min-h-0 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                                <p className="text-sm font-medium">Challan payment details</p>
-                                <Button type="button" variant="outline" size="sm" disabled={openingChallanId === selected.id} onClick={() => void openChallanDetails(selected)}>
-                                    {openingChallanId === selected.id ? 'Opening…' : 'View full challan'}
-                                </Button>
-                            </div>
-                            <dl className="grid grid-cols-2 gap-x-5 gap-y-4 border-y py-4 sm:grid-cols-5">
-                                {[
-                                    ['Hire', Number(selected.total_hire_amount) + Number(selected.extra_hire_amount)],
-                                    ['Advance', selected.advance_amount],
-                                    ['TDS', selected.less_tds],
-                                    ['Payments recorded', selected.paid_amount],
-                                    ['Balance left', selected.remaining],
-                                ].map(([label, value]) => <div key={String(label)}>
-                                    <dt className="text-xs text-muted-foreground">{label}</dt>
-                                    <dd className={`mt-1 text-sm font-semibold tabular-nums ${label === 'Balance left' ? 'text-primary' : ''}`}>{money(Number(value))}</dd>
-                                </div>)}
-                            </dl>
-                            {selected.remaining === 0 && <Badge>Original hire balance cleared · additional payments allowed</Badge>}
-                            <Tabs value={payTab} onValueChange={(value) => setPayTab(value as typeof payTab)}>
-                                <TabsList className="h-auto w-full flex-wrap justify-start">
-                                    <TabsTrigger value="advance" disabled={selected.remaining === 0}>Advance payment</TabsTrigger>
-                                    <TabsTrigger value="balance">Balance payment</TabsTrigger>
-                                    <TabsTrigger value="payments">Payments ({history.length})</TabsTrigger>
-                                </TabsList>
-                                <TabsContent value="advance" className="mt-4">
-                                    {data.can_pay ? (
-                                        <LorryHirePaymentForm key={`${selected.id}-advance`} challan={selected} paymentType="ADVANCE" onCancel={() => setIsPaymentDialogOpen(false)} onSaved={async () => { toast.success('Advance recorded'); setIsPaymentDialogOpen(false); await load(); }} />
-                                    ) : (
-                                        <p className="text-sm text-muted-foreground">An administrator can record advance payments.</p>
-                                    )}
-                                </TabsContent>
-                                <TabsContent value="balance" className="mt-4">
-                                    {data.can_pay ? (
-                                        <LorryHirePaymentForm key={`${selected.id}-balance`} challan={selected} paymentType="BALANCE" onCancel={() => setIsPaymentDialogOpen(false)} onSaved={async () => { toast.success('Balance payment recorded'); setIsPaymentDialogOpen(false); await load(); }} />
-                                    ) : (
-                                        <p className="text-sm text-muted-foreground">An administrator can record balance payments.</p>
-                                    )}
-                                </TabsContent>
-                                <TabsContent value="payments" className="mt-4">
-                                    {history.length === 0 ? (
-                                        <p className="text-sm text-muted-foreground">No CBS payments recorded for this challan.</p>
-                                    ) : (
-                                        <Table>
-                                            <TableHeader>
-                                                <TableRow>
-                                                    <TableHead>Date / type</TableHead>
-                                                    <TableHead>Paid to / mode</TableHead>
-                                                    <TableHead>Amount applied</TableHead>
-                                                    <TableHead>Adjustments</TableHead>
-                                                    <TableHead>Final paid</TableHead>
-                                                    <TableHead>Details</TableHead>
-                                                </TableRow>
-                                            </TableHeader>
-                                            <TableBody>
-                                                {history.map((p) => (
-                                                    <TableRow key={p.id}>
-                                                        <TableCell>
-                                                            {p.payment_date}
-                                                            <div>
-                                                                {p.payment_type}
-                                                                {!p.active && <Badge variant="destructive" className="ml-2">Reversed</Badge>}
-                                                            </div>
-                                                        </TableCell>
-                                                        <TableCell>
-                                                            {p.paid_to}
-                                                            <div className="text-xs text-muted-foreground">{p.payment_mode} · {p.bank_name} · {p.reference_no}</div>
-                                                        </TableCell>
-                                                        <TableCell>{money(p.amount)}</TableCell>
-                                                        <TableCell>
-                                                            {p.addition_items.map((a, i) => <div key={`a${i}`}>+ {a.label}: {money(a.amount)}</div>)}
-                                                            {p.deduction_items.map((a, i) => <div key={`d${i}`}>− {a.label}: {money(a.amount)}</div>)}
-                                                        </TableCell>
-                                                        <TableCell>{money(p.net_paid_amount)}</TableCell>
-                                                        <TableCell className="max-w-xs whitespace-normal">{p.narration}</TableCell>
-                                                    </TableRow>
-                                                ))}
-                                            </TableBody>
-                                        </Table>
-                                    )}
-                                </TabsContent>
-                            </Tabs>
-                        </div>
-                    </DialogContent>
-                </Dialog>
-            )}
-
-            <ChallanDetailsDialog
-                isOpen={isChallanModalOpen}
-                onClose={() => {
-                    setIsChallanModalOpen(false);
-                    setViewingChallan(null);
-                }}
-                challan={viewingChallan}
-            />
-            <ConsignmentDetailsDialog
-                isOpen={!!viewingCn}
-                onClose={() => setViewingCn(null)}
-                consignment={viewingCn}
-                isAdmin={isAdmin}
-            />
-        </div>
+            {loading && <p className="text-sm text-muted-foreground">Loading challans…</p>}
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            <>
+                <fieldset disabled={!selected || !data.can_pay} className="min-w-0">
+                    <LorryHirePaymentForm key={`${selected?.id || 'empty'}-${payTab}-${data.payments.length}`} challan={selected || emptyChallan} empty={!selected} paymentType={payTab === 'advance' ? 'ADVANCE' : 'BALANCE'} onSaved={async () => { toast.success('Lorry hire payment posted to CBS'); await load(); }} />
+                </fieldset>
+                {selected && !data.can_pay && <p className="text-sm text-muted-foreground">An administrator can record hire payments.</p>}
+                {history.length > 0 && <section className="space-y-2 rounded-md border p-3 text-sm"><h2 className="font-semibold">Payments recorded</h2>{history.map((payment) => <div key={payment.id} className="flex flex-wrap gap-4 border-t py-2"><span>{payment.payment_type}</span><span>{payment.payment_date?.slice(0, 10)}</span><strong>{money(Number(payment.amount || 0))}</strong><span>{payment.payment_mode}</span></div>)}</section>}
+            </>
+        </main>
     );
 }

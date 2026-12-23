@@ -5,7 +5,6 @@ import { useEffect, useState } from 'react';
 import { Download, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
@@ -377,40 +376,10 @@ function ReceiptForm({
     const [error, setError] = useState('');
     const receiptStatement = record?.cbs_statements || statement;
     const party = lines[0];
-    const [onAccount, setOnAccount] = useState(!!record?.on_account);
-    const [advance, setAdvance] = useState<{ query: string; balance: number; error?: string }>();
-    const query = onAccount && !record && statement && party?.code
-        ? new URLSearchParams({ branch, statement: statement.id, party: party.code }).toString()
-        : '';
-    useEffect(() => {
-        if (!query) return;
-        const controller = new AbortController();
-        async function checkBalance() {
-            try {
-                const res = await fetch('/api/cbs/receipts?' + query, { signal: controller.signal, cache: 'no-store' });
-                const data = await res.json();
-                if (!res.ok || !Number.isFinite(data.balance)) throw Error();
-                if (!controller.signal.aborted) setAdvance({ query, balance: data.balance });
-            } catch {
-                if (!controller.signal.aborted) {
-                    setAdvance({ query, balance: 0, error: 'Could not check the balance. Untick and try again.' });
-                }
-            }
-        }
-        void checkBalance();
-        return () => controller.abort();
-    }, [query]);
-    const balance = advance?.query === query ? advance.balance : undefined;
-    const bank = !onAccount && account && account !== 'CASH' ? account : null;
+    const bank = account && account !== 'CASH' ? account : null;
     const sum = (fn: (l: Line) => number) => lines.reduce((n, l) => n + Number(fn(l) || 0), 0);
     const received = sum((l) => l.received);
-    const balanceError = !party ? 'Select a CN or bill to check the party balance.'
-        : !party.code ? 'This document has no party code.'
-        : balance === undefined ? ''
-        : advance?.error || (balance <= 0 ? 'This party has no on-account balance.'
-            : received > balance ? 'Amount exceeds the available on-account balance.'
-                : lines.some((l) => l.received > l.due) ? 'Advance applied cannot exceed the document outstanding.' : '');
-    const paymentInvalid = onAccount ? balance === undefined || !!balanceError : !account || (!!bank && !reference.trim());
+    const paymentInvalid = !account || (!!bank && !reference.trim());
     const invalid = lines.some((l) => !Number.isInteger(l.received) || l.received <= 0 ||
         l.received > 99999999 || Object.values(l.amounts || {}).some((v) => !Number.isInteger(v) || v < 0 || v > 99999999));
 
@@ -454,8 +423,7 @@ function ReceiptForm({
                     kind: new Set(lines.map((l) => l.kind)).size > 1 ? 'MIXED' : lines[0].kind,
                     lines: lines.map(({ id, kind, amounts, received, due }) => ({ id, kind, amounts, received, due })),
                     bank,
-                    onAccount,
-                    reference: onAccount ? '' : reference,
+                    reference,
                 }),
             });
             const data = await res.json();
@@ -474,23 +442,6 @@ function ReceiptForm({
         <>
             <div className="grid gap-3 text-sm lg:grid-cols-[3fr_1fr]">
                 <div className="min-w-0 space-y-2">
-                    <fieldset className={group}>
-                        <legend className={legend}>CBS posting details</legend>
-                        <div className="grid gap-3 sm:grid-cols-3">
-                            <div>
-                                <Label>Receipt branch</Label>
-                                {branch}
-                            </div>
-                            <div>
-                                <Label>Receipt date</Label>
-                                {date(record?.receipt_date || statement?.statement_date || '')}
-                            </div>
-                            <div>
-                                <Label>MR number</Label>
-                                {record ? 'MR-' + record.mr_no : 'Assigned on save'}
-                            </div>
-                        </div>
-                    </fieldset>
                     <fieldset className={group}>
                         <legend className={legend}>Party details</legend>
                         <div className="grid items-end gap-3 sm:grid-cols-[150px_1fr]">
@@ -546,33 +497,7 @@ function ReceiptForm({
                     </fieldset>
                     <fieldset className={group}>
                         <legend className={legend}>Transaction details</legend>
-                        {!record && (
-                            <Label className="flex items-center gap-2">
-                                <Checkbox checked={onAccount} disabled={busy} onCheckedChange={(checked) => {
-                                    setAdvance(undefined);
-                                    setError('');
-                                    setOnAccount(checked === true);
-                                }} />
-                                Use on-account balance
-                            </Label>
-                        )}
-                        {onAccount ? (
-                            <div aria-live="polite" className="space-y-1 text-sm">
-                                {record ? <strong>Paid from on-account balance</strong> : (
-                                    <>
-                                        {balance !== undefined && !advance?.error && (
-                                            <p>Available <strong>{rs(balance)}</strong>
-                                                {!balanceError && <> · After payment <strong>{rs(balance - received)}</strong></>}
-                                            </p>
-                                        )}
-                                        {balanceError ? <p role="alert" className="text-destructive">{balanceError}</p>
-                                            : balance === undefined && <p>Checking balance…</p>}
-                                    </>
-                                )}
-                                <p className="text-xs text-muted-foreground">This payment uses an earlier advance. Cash and bank balances stay unchanged.</p>
-                            </div>
-                        ) : (
-                            <div className="grid items-end gap-3 sm:grid-cols-2">
+                        <div className="grid items-end gap-3 sm:grid-cols-2">
                                 <div className="min-w-0 space-y-1">
                                     <div className="flex items-center justify-between">
                                         <Label>Credit to CBS (+)</Label>
@@ -601,7 +526,7 @@ function ReceiptForm({
                                             <SelectValue placeholder="Choose cash or bank" />
                                         </SelectTrigger>
                                         <SelectContent>
-                                            <SelectItem value="CASH">Cash in hand · {branch}</SelectItem>
+                                        <SelectItem value="CASH">Cash in hand · {branch}</SelectItem>
                                             {accounts.map((a) => (
                                                 <SelectItem key={a.id} value={a.id}>
                                                     {bankLabel(a)}
@@ -621,8 +546,7 @@ function ReceiptForm({
                                         />
                                     </Label>
                                 )}
-                            </div>
-                        )}
+                        </div>
                         <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
                             <span className="text-xs text-muted-foreground">{numberToWords(received)}</span>
                             <strong className="text-base text-primary">{rs(received)}</strong>
@@ -641,7 +565,7 @@ function ReceiptForm({
                         Receipt total<span>{rs(received)}</span>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                        {onAccount ? 'This total will be deducted from the party advance.' : 'This total will be credited to the selected cash or bank account.'}
+                        This total will be credited to the selected cash or bank account against the selected CN or bill.
                     </p>
                 </fieldset>
             </div>
@@ -709,10 +633,6 @@ function ReceiptForm({
                                             aria-label={'Remove ' + l.ref}
                                             disabled={busy}
                                             onClick={() => {
-                                                if (lines.length === 1) {
-                                                    setOnAccount(false);
-                                                    setAdvance(undefined);
-                                                }
                                                 setLines(lines.filter((x) => x.id !== l.id));
                                                 setError('');
                                             }}
