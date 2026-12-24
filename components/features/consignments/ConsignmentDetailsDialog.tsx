@@ -336,7 +336,7 @@ body { font-family: Tinos, "Times New Roman", serif; font-size: 11px; color: #11
 .logo-box img { ${PDF_LOGO_BOX_IMG_CSS} }
 .top-grid { display: grid; grid-template-columns: 1.22fr 1.1fr 1.02fr 0.72fr; gap: 6px; padding: 6px; border-bottom: 1px solid #1d2f7a; align-items: stretch; }
 .top-grid > div { display: flex; flex-direction: column; gap: 6px; min-height: 100%; }
-.top-grid > div > .box { flex: 1 1 0; min-height: 0; }
+.top-grid > div > .box { flex: 1 0 auto; min-height: auto; }
 .top-grid > .box { height: 100%; }
 .top-grid > div:first-child > .box {
     display: flex;
@@ -380,7 +380,8 @@ body { font-family: Tinos, "Times New Roman", serif; font-size: 11px; color: #11
 .payable-box.checked { border-color:#14803c; color:#14803c; font-weight:900; }
 .payable-box.checked::before { content: "✓"; position: relative; top: -0.5px; }
 .route-box .line { min-height: 54px; padding: 6px; font-size: 18px; font-weight: 700; align-items: center; }
-.consignment-note-box { padding: 0; overflow: hidden; }
+.top-grid > div > .consignment-note-box { flex: 1 0 auto; min-height: 142px; }
+.consignment-note-box { padding: 0; overflow: visible; }
 .consignment-note-box .note-head { text-align:center; font-size: 15px; font-weight: 700; color:${PDF_HEADER_TITLE_COLOR}; padding: 4px 0; border-bottom: 1px solid #1d2f7a; }
 .consignment-note-box .note-row { display:flex; align-items:flex-end; gap:8px; padding: 8px 8px 4px; min-height: 58px; }
 .consignment-note-box .note-date { border-top: 1px dotted #1d2f7a; margin: 4px 8px 8px; padding-top: 6px; font-size: 16px; }
