@@ -17,6 +17,9 @@ interface PartyAutocompleteProps {
     onSelect: (party: Party | null) => void
     onValueChange?: (value: string) => void
     value?: string
+    branch?: string
+    allowCreate?: boolean
+    compact?: boolean
     placeholder?: string
 }
 
@@ -24,6 +27,9 @@ export function PartyAutocomplete({
     onSelect,
     onValueChange,
     value = "",
+    branch,
+    allowCreate = true,
+    compact = false,
     placeholder = "Select party..."
 }: PartyAutocompleteProps) {
     const [open, setOpen] = React.useState(false)
@@ -38,14 +44,14 @@ export function PartyAutocomplete({
     const fetchParties = React.useCallback(async (search: string) => {
         setLoading(true)
         try {
-            const data = await getParties(search)
+            const data = await getParties(search, branch)
             setParties(data)
         } catch (error) {
             console.error("Failed to fetch parties", error)
         } finally {
             setLoading(false)
         }
-    }, [])
+    }, [branch])
 
     React.useEffect(() => {
         if (open) {
@@ -98,9 +104,11 @@ export function PartyAutocomplete({
                     variant="outline"
                     role="combobox"
                     aria-expanded={open}
-                    className="w-full justify-between font-normal text-left"
+                    size={compact ? "sm" : "default"}
+                    title={inputValue || placeholder}
+                    className="w-full min-w-0 justify-between font-normal text-left"
                 >
-                    {inputValue || placeholder}
+                    <span className="truncate">{inputValue || placeholder}</span>
                     <ChevronsUpDown className="opacity-50" />
                 </Button>
             </PopoverTrigger>
@@ -158,7 +166,7 @@ export function PartyAutocomplete({
                     </div>
 
                     {/* Add New Party Button */}
-                    {!loading && normalizedInputValue && !hasExactMatch && (
+                    {allowCreate && !loading && normalizedInputValue && !hasExactMatch && (
                         <div className="border-t p-1">
                             <Button
                                 variant="ghost"

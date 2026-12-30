@@ -48,7 +48,7 @@ export async function PATCH(
 
     const { data: receipt, error: receiptError } = await supabase
         .from('party_payment_receipts')
-        .select('id, status, branch_code, amount, actual_received_amount, bill_allocations, related_billing_record_ids')
+        .select('cbs_statement_id, id, status, branch_code, amount, actual_received_amount, bill_allocations, related_billing_record_ids')
         .eq('id', receiptId)
         .eq('party_id', partyId)
         .single();
@@ -57,6 +57,9 @@ export async function PATCH(
         return NextResponse.json({ error: 'Payment receipt not found' }, { status: 404 });
     }
 
+    if (receipt.cbs_statement_id) {
+        return NextResponse.json({ error: 'This receipt is linked to CBS. Correct its source voucher instead.' }, { status: 409 });
+    }
     const forbiddenRecord = auth.forbidIfForeignBranch(receipt.branch_code);
     if (forbiddenRecord) return forbiddenRecord;
 

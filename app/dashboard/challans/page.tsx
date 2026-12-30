@@ -4,10 +4,11 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useDebounce } from '@/hooks/use-debounce';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Plus, Search, FileText, ArrowDown, ArrowUp, ArrowUpDown, X, RotateCcw } from 'lucide-react';
+import { Plus, Search, ArrowDown, ArrowUp, ArrowUpDown, X, RotateCcw } from 'lucide-react';
 import { compareCnNo } from '@/lib/sortLinkedConsignments';
 import { useCurrentUserScope, defaultBranchFilterValue } from '@/lib/hooks/useCurrentUserScope';
 import { Button } from '@/components/ui/button';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Input } from '@/components/ui/input';
 import {
     Table,
@@ -206,47 +207,40 @@ export default function ChallanListPage() {
         (!!branchFilter && branchFilter !== defaultBranchFilterValue(userScope));
 
     return (
-        <div className="p-6 space-y-6 animate-fadeIn">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                <div>
-                    <h2 className="text-xl font-bold text-[#101828] flex items-center gap-2">
-                        <FileText className="h-6 w-6 text-primary" />
-                        Challan List
-                    </h2>
-                    <p className="text-sm text-muted-foreground">Manage your vehicle transport challans.</p>
-                </div>
-                <Button asChild className="gap-2 shadow-sm bg-primary hover:bg-primary/90">
-                    <Link href="/dashboard/challans/new">
-                        <Plus className="h-4 w-4" />
-                        New Challan [Alt+2]
-                    </Link>
+        <div className="space-y-2 p-2 md:px-4">
+            <div className="flex flex-wrap items-center justify-between gap-1">
+                <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Link href="/dashboard" className="hover:underline">Dashboard</Link>
+                    <span className="hidden sm:inline">/ Operation</span>
+                    / <h1 className="font-semibold text-foreground" aria-current="page">Challan Entry</h1>
+                </nav>
+                <Button asChild size="sm" className="h-7 px-2 text-xs">
+                    <Link href="/dashboard/challans/new"><Plus /> New Challan</Link>
                 </Button>
             </div>
-
-            {/* Filters */}
-            <Card>
-                <CardContent className="p-4 grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-5 items-end">
-                    <div className="space-y-2">
-                        <span className="text-xs font-medium text-muted-foreground">Search Challan</span>
+            <Card className="gap-0 rounded-md py-0 shadow-sm">
+                <CardContent className="grid grid-cols-2 items-end gap-2 p-2 md:grid-cols-[1.6fr_1.3fr_1fr_2fr_auto] [&>div]:min-w-0">
+                    <div className="col-span-2 space-y-1 md:col-span-1">
+                        <span className="text-xs font-medium text-muted-foreground">Search challans</span>
                         <div className="relative">
-                            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                            <Search className="absolute left-2.5 top-2 h-4 w-4 text-muted-foreground" />
                             <Input
-                                placeholder="Challan No or Vehicle No..."
-                                className="pl-9"
+                                aria-label="Search challans" placeholder="Challan or vehicle no."
+                                className="h-8 pl-8 text-xs"
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
                             />
                         </div>
                     </div>
 
-                    <div className="space-y-2">
+                    <div className="space-y-1">
                         <span className="text-xs font-medium text-muted-foreground">Branch</span>
                         <Select
                             value={branchFilter ?? undefined}
                             onValueChange={setBranchFilter}
                             disabled={!userScope.ready || userScope.isBranchScoped}
                         >
-                            <SelectTrigger>
+                            <SelectTrigger size="sm" className="w-full min-w-0 px-2 text-xs [&>span]:truncate">
                                 <SelectValue placeholder={userScope.ready ? 'Branch' : 'Loading...'} />
                             </SelectTrigger>
                             <SelectContent>
@@ -263,10 +257,10 @@ export default function ChallanListPage() {
                         </Select>
                     </div>
 
-                    <div className="space-y-2">
-                        <span className="text-xs font-medium text-muted-foreground">Engagement Via</span>
+                    <div className="space-y-1">
+                        <span className="text-xs font-medium text-muted-foreground">Engaged via</span>
                         <Select value={typeFilter} onValueChange={setTypeFilter}>
-                            <SelectTrigger>
+                            <SelectTrigger size="sm" className="w-full min-w-0 px-2 text-xs [&>span]:truncate">
                                 <SelectValue placeholder="All" />
                             </SelectTrigger>
                             <SelectContent>
@@ -277,48 +271,29 @@ export default function ChallanListPage() {
                         </Select>
                     </div>
 
-                    <div className="space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-medium text-muted-foreground">Date From</span>
+                    <div className="col-span-2 space-y-1 md:col-span-1">
+                        <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+                            <span>Challan dates</span>
                             {(dateFrom || dateTo) && (
-                                <button
-                                    type="button"
-                                    onClick={clearDateFilters}
-                                    className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors"
-                                >
-                                    <X className="h-3 w-3" /> Clear dates
+                                <button type="button" onClick={clearDateFilters} className="flex items-center gap-1 hover:text-foreground">
+                                    <X className="size-3" />Clear dates
                                 </button>
                             )}
                         </div>
-                        <Input
-                            type="date"
-                            value={dateFrom}
-                            onChange={(e) => setDateFrom(e.target.value)}
-                        />
-                    </div>
-
-                    <div className="space-y-2">
-                        <span className="text-xs font-medium text-muted-foreground">Date To</span>
-                        <Input
-                            type="date"
-                            value={dateTo}
-                            onChange={(e) => setDateTo(e.target.value)}
-                        />
-                    </div>
-
-                    {hasActiveFilters && (
-                        <div className="lg:col-span-5 flex justify-end">
-                            <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" onClick={resetFilters}>
-                                <RotateCcw className="h-3.5 w-3.5" /> Reset filters
-                            </Button>
+                        <div className="grid grid-cols-2 gap-1">
+                            <DatePicker className="h-8 w-full min-w-0 gap-1 px-2 text-xs [&_svg]:mr-0" placeholder="From" value={dateFrom} onChange={setDateFrom} />
+                            <DatePicker className="h-8 w-full min-w-0 gap-1 px-2 text-xs [&_svg]:mr-0" placeholder="To" value={dateTo} onChange={setDateTo} />
                         </div>
-                    )}
+                    </div>
+                    <Button variant="outline" size="sm" disabled={!hasActiveFilters} className="col-span-2 h-8 text-xs md:col-span-1 md:size-8 md:p-0" aria-label="Reset filters" title="Reset filters" onClick={resetFilters}>
+                        <RotateCcw /><span className="md:hidden">Reset filters</span>
+                    </Button>
                 </CardContent>
             </Card>
 
             {/* Table */}
             <div className="bg-white rounded-lg border shadow-sm overflow-hidden">
-                <Table>
+                <Table aria-label="Challans">
                     <TableHeader>
                         <TableRow className="hover:bg-transparent">
                             <TableHead className="w-[120px]">Challan Branch</TableHead>
@@ -357,7 +332,7 @@ export default function ChallanListPage() {
                             sortedChallans.map((challan) => (
                                 <TableRow key={challan.id}>
                                     <TableCell className="font-medium">{challan.origin_branch?.name || 'N/A'}</TableCell>
-                                    <TableCell className="font-mono text-primary font-semibold">{challan.challan_no}</TableCell>
+                                    <TableCell className="font-mono text-primary font-semibold"><button className="hover:underline" onClick={() => handleViewDetails(challan)}>{challan.challan_no}</button></TableCell>
                                     <TableCell>{challan.date_from ? format(new Date(challan.date_from), 'dd/MM/yyyy') : '—'}</TableCell>
                                     <TableCell>
                                         <Badge variant="outline" className={
@@ -392,11 +367,11 @@ export default function ChallanListPage() {
                                         </Badge>
                                     </TableCell>
                                     <TableCell className="text-right">
-                                        <div className="flex justify-end gap-2">
+                                        <div className="flex justify-end gap-1">
                                             <Button
                                                 variant="ghost"
                                                 size="icon"
-                                                className="h-8 w-8 text-primary hover:text-primary hover:bg-primary/10"
+                                                className="h-7 w-7 text-primary hover:text-primary hover:bg-primary/10"
                                                 onClick={() => handleViewDetails(challan)}
                                                 title="View & Print"
                                             >
@@ -405,7 +380,7 @@ export default function ChallanListPage() {
                                             <Button
                                                 variant="ghost"
                                                 size="icon"
-                                                className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10"
+                                                className="h-7 w-7 text-muted-foreground hover:text-primary hover:bg-primary/10"
                                                 onClick={() => router.push(`/dashboard/challans/new?edit=${challan.id}`)}
                                                 title="Edit Challan"
                                             >
@@ -424,7 +399,7 @@ export default function ChallanListPage() {
                         )}
                     </TableBody>
                 </Table>
-                <div className="p-4 border-t text-sm text-muted-foreground bg-slate-50">
+                <div className="px-3 py-2 border-t text-xs text-muted-foreground bg-muted/30">
                     Showing {challans.length} entries
                 </div>
             </div>

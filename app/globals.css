@@ -1,69 +1,37 @@
-@import "tailwindcss";
-
-@theme {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-
-  --radius-lg: var(--radius);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-sm: calc(var(--radius) - 4px);
-}
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
 @layer base {
   :root {
-    --background: hsl(0 0% 100%);
-    --foreground: hsl(222.2 84% 4.9%);
+    --background: 0, 0%, 100%;
+    --foreground: 222.2, 84%, 4.9%;
 
-    --card: hsl(0 0% 100%);
-    --card-foreground: hsl(222.2 84% 4.9%);
+    --card: 0, 0%, 100%;
+    --card-foreground: 222.2, 84%, 4.9%;
 
-    --popover: hsl(0 0% 100%);
-    --popover-foreground: hsl(222.2 84% 4.9%);
+    --popover: 0, 0%, 100%;
+    --popover-foreground: 222.2, 84%, 4.9%;
 
     /* iTMS-style maroon — Primary (from CNS Tracking Query snapshot) */
-    --primary: hsl(0 72% 32%);
-    --primary-foreground: hsl(0 0% 100%);
+    --primary: 0, 72%, 32%;
+    --primary-foreground: 0, 0%, 100%;
 
-    --secondary: hsl(210 40% 96.1%);
-    --secondary-foreground: hsl(222.2 47.4% 11.2%);
+    --secondary: 210, 40%, 96.1%;
+    --secondary-foreground: 222.2, 47.4%, 11.2%;
 
-    --muted: hsl(210 40% 96.1%);
-    --muted-foreground: hsl(215.4 16.3% 46.9%);
+    --muted: 210, 40%, 96.1%;
+    --muted-foreground: 215.4, 16.3%, 46.9%;
 
-    --accent: hsl(210 40% 96.1%);
-    --accent-foreground: hsl(222.2 47.4% 11.2%);
+    --accent: 210, 40%, 96.1%;
+    --accent-foreground: 222.2, 47.4%, 11.2%;
 
-    --destructive: hsl(0 84.2% 60.2%);
-    --destructive-foreground: hsl(210 40% 98%);
+    --destructive: 0, 84.2%, 60.2%;
+    --destructive-foreground: 210, 40%, 98%;
 
-    --border: hsl(214.3 31.8% 91.4%);
-    --input: hsl(214.3 31.8% 91.4%);
-    --ring: hsl(0 72% 32%);
+    --border: 214.3, 31.8%, 91.4%;
+    --input: 214.3, 31.8%, 91.4%;
+    --ring: 0, 72%, 32%;
 
     --radius: 0.5rem;
 
@@ -88,33 +56,33 @@
   }
 
   .dark {
-    --background: hsl(222.2 84% 4.9%);
-    --foreground: hsl(210 40% 98%);
+    --background: 222.2, 84%, 4.9%;
+    --foreground: 210, 40%, 98%;
 
-    --card: hsl(222.2 84% 4.9%);
-    --card-foreground: hsl(210 40% 98%);
+    --card: 222.2, 84%, 4.9%;
+    --card-foreground: 210, 40%, 98%;
 
-    --popover: hsl(222.2 84% 4.9%);
-    --popover-foreground: hsl(210 40% 98%);
+    --popover: 222.2, 84%, 4.9%;
+    --popover-foreground: 210, 40%, 98%;
 
-    --primary: hsl(0 65% 48%);
-    --primary-foreground: hsl(0 0% 100%);
+    --primary: 0, 65%, 48%;
+    --primary-foreground: 0, 0%, 100%;
 
-    --secondary: hsl(217.2 32.6% 17.5%);
-    --secondary-foreground: hsl(210 40% 98%);
+    --secondary: 217.2, 32.6%, 17.5%;
+    --secondary-foreground: 210, 40%, 98%;
 
-    --muted: hsl(217.2 32.6% 17.5%);
-    --muted-foreground: hsl(215 20.2% 65.1%);
+    --muted: 217.2, 32.6%, 17.5%;
+    --muted-foreground: 215, 20.2%, 65.1%;
 
-    --accent: hsl(217.2 32.6% 17.5%);
-    --accent-foreground: hsl(210 40% 98%);
+    --accent: 217.2, 32.6%, 17.5%;
+    --accent-foreground: 210, 40%, 98%;
 
-    --destructive: hsl(0 62.8% 30.6%);
-    --destructive-foreground: hsl(210 40% 98%);
+    --destructive: 0, 62.8%, 30.6%;
+    --destructive-foreground: 210, 40%, 98%;
 
-    --border: hsl(217.2 32.6% 17.5%);
-    --input: hsl(217.2 32.6% 17.5%);
-    --ring: hsl(0 65% 48%);
+    --border: 217.2, 32.6%, 17.5%;
+    --input: 217.2, 32.6%, 17.5%;
+    --ring: 0, 65%, 48%;
 
     --doc-line: #5b73c4;
     --doc-line-soft: rgba(91, 115, 196, 0.28);
@@ -124,9 +92,9 @@
 
     --table-row-even: rgba(233, 240, 213, 0.12);
     --table-row-hover: rgba(221, 232, 182, 0.2);
-    --table-head-bg: hsl(217.2 32.6% 22%);
-    --table-head-fg: hsl(210 40% 98%);
-    --table-cell-border: hsl(217.2 32.6% 28%);
+    --table-head-bg: hsl(217.2, 32.6%, 22%);
+    --table-head-fg: hsl(210, 40%, 98%);
+    --table-cell-border: hsl(217.2, 32.6%, 28%);
   }
 }
 
@@ -430,3 +398,55 @@
 @media (max-width: 1023px) { .marketing-ready-inner { gap: 36px; } .marketing-ready-media { width: min(100%,640px); min-height: 400px; } }
 @media (max-width: 640px) { .marketing-shell { width: min(100% - 24px,1240px); } .marketing-header-panel { height: 64px; margin-top: 8px; padding: 0 8px 0 12px; border-radius: 16px; } .marketing-header.is-scrolled .marketing-header-panel { height: 60px; margin-top: 8px; padding: 0 8px 0 12px; border-radius: 16px; } .marketing-logo-tile { height: 38px; width: 68px; } .marketing-brand { gap: 9px; } .marketing-brand-name { display: none; } .marketing-mobile-menu { margin-top: 6px; } .marketing-hero { min-height: 100svh; } .marketing-hero-image { object-position: 61% center; } .marketing-hero-shade { background: linear-gradient(180deg,rgba(3,17,38,.5) 0%,rgba(3,17,38,.12) 45%,rgba(3,17,38,.9) 100%); } .marketing-hero-inner { align-items: flex-start; justify-content: center; padding-top: 132px; padding-bottom: 54px; text-align: center; } .marketing-hero-title { margin-top: 18px; max-width: 360px; font-size: clamp(2.65rem,11vw,3rem); line-height: .92; } .marketing-hero-summary { max-width: 330px; margin-top: 22px; font-size: 15px; line-height: 1.65; } .marketing-hero-actions { align-items: center; flex-direction: column; gap: 8px; margin-top: 28px; } .marketing-hero-call { width: fit-content; min-height: 43px; padding-inline: 16px; font-size: 13px; } .marketing-service-card { min-height: 390px; } .marketing-services-gallery { padding-bottom: 0; } .marketing-ready-inner { min-height: 0; padding-block: 72px; } .marketing-ready-title { font-size: clamp(2.7rem,13vw,3.6rem); } .marketing-ready-summary { margin-top: 20px; font-size: 15px; } .marketing-ready-actions { align-items: flex-start; flex-direction: column; gap: 15px; margin-top: 28px; } .marketing-ready-media { min-height: 300px; margin-top: 4px; } .marketing-ready-image { border-width: 4px; border-radius: 18px; } .marketing-ready-image-main { width: 63%; } .marketing-ready-image-top { width: 39%; } .marketing-ready-image-bottom { width: 43%; } .marketing-ready-shape-top { height: 30px; width: 30px; } .marketing-ready-shape-bottom { right: 18%; height: 36px; width: 36px; } }
 @media (prefers-reduced-motion: reduce) { .marketing-reveal,.marketing-scroll-reveal,.marketing-hero-image,.marketing-hero-copy > *,.marketing-mobile-menu { animation: none; opacity: 1; transform: none; } .marketing-button,.marketing-service-card *,.marketing-header-panel { transition: none; } }
+
+/* Safari 12 fallbacks used by the first-generation iPad Air. */
+.h-dvh { height: 100vh; height: 100dvh; }
+.marketing-hero, .marketing-hero-inner { min-height: 100vh; min-height: 100svh; }
+.marketing-shell { width: calc(100% - 40px); max-width: 1240px; margin-left: auto; margin-right: auto; }
+.marketing-section { padding-top: 76px; padding-bottom: 76px; padding-top: clamp(76px, 9vw, 132px); padding-bottom: clamp(76px, 9vw, 132px); }
+.marketing-ready-inner { padding-top: 72px; padding-bottom: 72px; padding-top: clamp(72px, 8vw, 112px); padding-bottom: clamp(72px, 8vw, 112px); }
+.inset-0 { top: 0; right: 0; bottom: 0; left: 0; }
+.inset-x-0 { left: 0; right: 0; }
+.inset-y-0 { top: 0; bottom: 0; }
+.marketing-service-card::after { top: 0; right: 0; bottom: 0; left: 0; }
+.marketing-service-card-copy { top: auto; right: 0; bottom: 0; left: 0; }
+.shadow-xs { box-shadow: 0 1px 2px rgba(0, 0, 0, .05); }
+.rounded-xs { border-radius: 2px; }
+.outline-hidden { outline: 2px solid transparent; outline-offset: 2px; }
+.max-h-\[90dvh\] { max-height: 90vh; max-height: 90dvh; }
+
+@supports not (font-size: clamp(1rem, 2vw, 2rem)) {
+  .marketing-hero-title { font-size: 5rem; }
+  .marketing-hero-summary { font-size: 1.125rem; }
+  .marketing-heading { font-size: 3.5rem; }
+  .marketing-ready-title { font-size: 4.5rem; }
+  .contact-row strong { font-size: 1.25rem; }
+  .marketing-hero-inner { padding-top: 170px; }
+  @media (max-width: 1023px) {
+    .marketing-hero-title { font-size: 3.8rem; }
+    .marketing-heading { font-size: 2.7rem; }
+    .marketing-ready-title { font-size: 3.5rem; }
+  }
+  @media (max-width: 640px) {
+    .marketing-hero-title { font-size: 2.65rem; }
+    .marketing-hero-summary { font-size: 15px; }
+    .marketing-ready-title { font-size: 2.7rem; }
+    .marketing-hero-inner { padding-top: 132px; }
+  }
+}
+
+@supports not (aspect-ratio: 1) {
+  .aspect-square::before, .aspect-\[4\/3\]::before, .marketing-ready-image::before { content: ''; display: block; padding-top: 100%; }
+  .aspect-\[4\/3\]::before, .marketing-ready-image::before { padding-top: 75%; }
+  .aspect-\[16\/10\]::before { content: ''; display: block; padding-top: 62.5%; }
+  .marketing-hero-actions > * + *, .marketing-ready-actions > * + * { margin-left: 24px; }
+  .marketing-brand-name { margin-left: 12px; }
+  .marketing-header-action + .marketing-icon-button { margin-left: 8px; }
+  @media (max-width: 640px) {
+    .marketing-hero-actions > * + *, .marketing-ready-actions > * + * { margin-left: 0; margin-top: 12px; }
+  }
+}
+
+@media (max-width: 640px) {
+  .marketing-shell { width: calc(100% - 24px); }
+}
