@@ -1,5 +1,6 @@
 'use client';
 
+import { useDocumentNumber } from '@/hooks/useDocumentNumber';
 import React, { useState, useEffect, useRef, Suspense, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -46,7 +47,13 @@ function NewChallanPageContent() {
     const [isLoading, setIsLoading] = useState(isEditMode);
     // Basic Details — defaulted to logged-in user's branch once scope loads
     const [originBranch, setOriginBranch] = useState('');
-    const [challanNo, setChallanNo] = useState('');
+    const [editedChallanNo, setEditedChallanNo] = useState('');
+    const number = useDocumentNumber(
+        !isEditMode && originBranch ? `/api/branches/next-challan?branch=${encodeURIComponent(originBranch)}` : null,
+        'nextNo'
+    );
+    const challanNo = isEditMode ? editedChallanNo : number.value;
+    const setChallanNo = isEditMode ? setEditedChallanNo : number.setManual;
     const [challanDate, setChallanDate] = useState(new Date().toISOString().split('T')[0]);
     const [truckScheduleDate, setTruckScheduleDate] = useState('');
     const [challanTime, setChallanTime] = useState(new Date().toTimeString().slice(0, 5));
@@ -241,7 +248,7 @@ function NewChallanPageContent() {
     }, [editId, isEditMode]);
 
     const populateFormData = (data: any) => {
-        setChallanNo(data.challan_no || '');
+        setEditedChallanNo(data.challan_no || '');
         setChallanDate(data.date_from?.split('T')[0] || new Date().toISOString().split('T')[0]);
         setTruckScheduleDate(data.truck_schedule_date?.split('T')[0] || '');
         setOriginBranch(data.origin_branch_code || '');
@@ -351,23 +358,6 @@ function NewChallanPageContent() {
             return matched || home;
         });
     }, [userScope.ready, userScope.branchCode, isEditMode, branches]);
-
-    // Fetch next Challan No when origin branch changes — skip in edit mode
-    useEffect(() => {
-        if (isEditMode) return;
-        const fetchNextChallan = async () => {
-            try {
-                const res = await fetch(`/api/branches/next-challan?branch=${originBranch}`);
-                if (res.ok) {
-                    const data = await res.json();
-                    setChallanNo(data.nextNo.toString());
-                }
-            } catch (error) {
-                console.error('Failed to fetch next challan no', error);
-            }
-        };
-        if (originBranch) fetchNextChallan();
-    }, [originBranch, isEditMode]);
 
     const handleReset = () => {
         editHireHydratedRef.current = false;
@@ -656,6 +646,7 @@ function NewChallanPageContent() {
         try {
             const body = {
                 challan_no: challanNo,
+                ...(!isEditMode && { auto_number: number.automatic }),
                 date_from: challanDate,
                 truck_schedule_date: truckScheduleDate || null,
                 origin_branch_code: originBranch,
@@ -747,7 +738,7 @@ function NewChallanPageContent() {
                 throw new Error(error.error || `Failed to ${isEditMode ? 'update' : 'save'} challan`);
             }
 
-            toast.success(`Challan ${isEditMode ? 'updated' : 'saved'} successfully!`);
+            toast.success(isEditMode ? 'Challan updated' : `Challan ${(await res.json()).challan_no} saved`);
             router.push('/dashboard/challans');
         } catch (error) {
             toast.error(error instanceof Error ? error.message : 'Failed to save');
@@ -866,7 +857,8 @@ function NewChallanPageContent() {
                                         </div>
                                         <div className="space-y-1">
                                             <Label htmlFor="challan-no" className={labelCls}>Challan No</Label>
-                                            <Input id="challan-no" className={inputCls + " font-mono font-bold bg-yellow-50/60 border-yellow-200"} value={challanNo} onChange={(e) => setChallanNo(e.target.value)} placeholder="Auto Generated" />
+                                            <Input id="challan-no" className={inputCls + " font-mono font-bold bg-yellow-50/60 border-yellow-200"} value={challanNo} onChange={(e) => setChallanNo(e.target.value)} placeholder="Assigned on save" />
+                                            {!isEditMode && <p className="text-xs text-muted-foreground">{number.automatic ? 'Suggested number · confirmed on save' : 'Manually entered number'}</p>}
                                         </div>
 
                                         <div className="col-span-2 space-y-1">

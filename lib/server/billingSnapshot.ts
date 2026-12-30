@@ -56,6 +56,8 @@ export interface BillingConsignmentSnapshotRow {
     charge_wt: string | null;
     load_unit?: string | null;
     basic_freight?: number;
+    charged_weight?: number;
+    actual_weight?: number;
     is_fixed_rate?: boolean;
     freight_rate: number;
     freight: number;
@@ -218,6 +220,8 @@ const buildConsignmentSnapshot = (
                 consignment.load_unit,
             ),
             load_unit: consignment.load_unit ? String(consignment.load_unit).toUpperCase() : null,
+            charged_weight: parseMoney(consignment.charged_weight),
+            actual_weight: parseMoney(consignment.actual_weight),
             basic_freight: isIncluded ? 0 : roundMoney(parseMoney(consignment.basic_freight)),
             is_fixed_rate: isIncluded ? false : isFixedFreightRate(consignment.freight_rate, consignment.basic_freight),
             freight_rate: isIncluded ? 0 : roundMoney(parseMoney(consignment.freight_rate)),

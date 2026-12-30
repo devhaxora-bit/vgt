@@ -7,7 +7,8 @@ import { requireAuthz } from '@/lib/server/requireAuthz';
 
 // Validation schema for creating a challan
 const createChallanSchema = z.object({
-    challan_no: z.string().min(1, 'Challan number is required'),
+    challan_no: z.string().default(''),
+    auto_number: z.boolean().default(false),
     date_from: z.string().optional(),
     origin_branch_code: z.string().min(1, 'Origin branch is required'),
     destination_branch_code: z.string().optional().nullable(),
@@ -100,6 +101,10 @@ export async function POST(request: Request) {
 
     const body = parseResult.data;
 
+    if (!body.auto_number && !body.challan_no.trim()) {
+        return NextResponse.json({ error: 'Challan number is required' }, { status: 400 });
+    }
+
     if (auth.isBranchScoped) {
         const origin = String(body.origin_branch_code || '').trim().toUpperCase();
         if (!auth.canAccessBranch(origin)) {
@@ -137,7 +142,7 @@ export async function POST(request: Request) {
 
     // Prepare insert data from body
     const insertData: Record<string, unknown> = {
-        challan_no: body.challan_no,
+        challan_no: body.auto_number ? null : body.challan_no,
         challan_type: body.challan_type || 'MAIN',
         date_from: body.date_from || new Date().toISOString().split('T')[0],
         truck_schedule_date: body.truck_schedule_date || null,
@@ -245,22 +250,6 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: `Challan number ${body.challan_no} already exists for this branch. Please use a different number.` }, { status: 409 });
         }
         return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-
-    // Increment sequence in branches table
-    if (body.origin_branch_code) {
-        const { data: branchData } = await supabase
-            .from("branches")
-            .select("next_challan_no")
-            .eq("code", body.origin_branch_code.toUpperCase())
-            .single();
-
-        if (branchData) {
-            await supabase
-                .from("branches")
-                .update({ next_challan_no: (branchData.next_challan_no || 0) + 1 })
-                .eq("code", body.origin_branch_code.toUpperCase());
-        }
     }
 
     return NextResponse.json(data, { status: 201 });

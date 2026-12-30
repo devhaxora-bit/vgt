@@ -1,5 +1,6 @@
 'use client';
 
+import { useDocumentNumber } from '@/hooks/useDocumentNumber';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Banknote, FileText, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -118,7 +119,6 @@ export function CreateChallanBillDialog({
     const [form, setForm] = useState({
         billing_date: new Date().toISOString().split('T')[0],
         amount: '',
-        bill_ref_no: '',
         narration: '',
         covered_challan_nos: [] as string[],
     });
@@ -137,9 +137,14 @@ export function CreateChallanBillDialog({
     const finalBillAmount = roundMoney(selectedTotal + enteredOtherChargeAmount);
     const billRefPrefix = useMemo(() => getBillRefPrefix(form.billing_date), [form.billing_date]);
 
+    const number = useDocumentNumber(
+        open && brokerId ? `/api/challan-ledger/${brokerId}/billing/next-ref?prefix=${encodeURIComponent(billRefPrefix)}` : null,
+        'next_suffix'
+    );
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!form.bill_ref_no.trim()) {
+        if (!number.automatic && !number.value.trim()) {
             toast.error('Bill No is required');
             return;
         }
@@ -159,7 +164,8 @@ export function CreateChallanBillDialog({
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     billing_date: form.billing_date,
-                    bill_ref_no: composeBillRefNo(form.billing_date, form.bill_ref_no),
+                    bill_ref_no: composeBillRefNo(form.billing_date, number.value),
+                    auto_number: number.automatic,
                     narration: form.narration,
                     added_other_charges_amount: enteredOtherChargeAmount,
                     covered_challan_nos: form.covered_challan_nos,
@@ -169,13 +175,13 @@ export function CreateChallanBillDialog({
                 const err = await res.json();
                 throw new Error(err.error || 'Failed to create billing record');
             }
-            toast.success('Challan bill created successfully');
+            const saved = await res.json();
+            toast.success(`Bill ${saved.bill_ref_no} created`);
             onSuccess();
             onClose();
             setForm({
                 billing_date: new Date().toISOString().split('T')[0],
                 amount: '',
-                bill_ref_no: '',
                 narration: '',
                 covered_challan_nos: [],
             });
@@ -209,8 +215,9 @@ export function CreateChallanBillDialog({
                                     <Label className="text-xs font-bold uppercase text-muted-foreground">Bill No *</Label>
                                     <div className="flex h-9 overflow-hidden rounded-md border bg-background">
                                         <div className="flex items-center border-r bg-muted/40 px-3 text-xs font-bold text-muted-foreground">{billRefPrefix}</div>
-                                        <Input value={form.bill_ref_no} onChange={(e) => setForm((f) => ({ ...f, bill_ref_no: e.target.value }))} className="h-full border-0 shadow-none focus-visible:ring-0" required />
+                                        <Input placeholder="Assigned on save" value={number.value} onChange={e => number.setManual(e.target.value)} className="h-full border-0 shadow-none focus-visible:ring-0" required={!number.automatic} />
                                     </div>
+                                    <p className="text-xs text-muted-foreground">{number.automatic ? 'Suggested number · confirmed on save' : 'Manually entered number'}</p>
                                 </div>
                             </div>
                             <div className="space-y-1.5">

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { resolveBillingPartyId } from "@/lib/server/resolveBillingParty";
-import { requireAuthz } from "@/lib/server/requireAuthz";
+import { requireAuthz, requirePartyBranchAccess } from "@/lib/server/requireAuthz";
 
 const parseNumber = (value: unknown, fallback = 0) => {
     if (value === null || value === undefined || value === "") return fallback;
@@ -87,15 +87,17 @@ export async function PATCH(
 
         const body = await request.json();
 
+        if (body.force_move_bill_to_new_party && !body.bill_id_to_move) {
+            return NextResponse.json({ error: 'Select the bill to move.' }, { status: 400 });
+        }
+
         // ── Resolve new billing party ID early (needed for change detection) ─
         const { billingPartyId: newBillingPartyId, error: billingPartyError } = await resolveBillingPartyId(supabase, body);
         if (billingPartyError) {
             return NextResponse.json({ error: billingPartyError }, { status: 400 });
         }
         const isBillingPartyChanging =
-            newBillingPartyId !== null &&
-            newBillingPartyId !== undefined &&
-            String(newBillingPartyId) !== String(existing.billing_party_id ?? '');
+            String(newBillingPartyId ?? '') !== String(existing.billing_party_id ?? '');
 
         // Helper: fetch active bills covering this CN and return 409 if any found
         const checkAndReturnBillConflict = async (reason: 'cancel' | 'reassign') => {
@@ -103,7 +105,10 @@ export async function PATCH(
                 'find_active_bills_covering_cns',
                 { p_cn_nos: [String(existing.cn_no)], p_exclude_billing_record_id: null },
             );
-            if (billCheckError || !coveringBills || coveringBills.length === 0) return null;
+            if (billCheckError) {
+                return NextResponse.json({ error: 'Failed to verify active bill coverage. Please retry.' }, { status: 503 });
+            }
+            if (!coveringBills || coveringBills.length === 0) return null;
             const billList = (coveringBills as Array<{ id: string; bill_ref_no: string | null; covered_cn_nos: string[] | null }>)
                 .map((b) => ({
                     id: b.id,
@@ -259,55 +264,24 @@ export async function PATCH(
 
         updateData.billing_party_id = newBillingPartyId;
 
-        const { data, error } = await supabase
-            .from("consignments")
-            .update(updateData)
-            .eq("id", id)
-            .select("*")
-            .single();
+        if (newBillingPartyId && isBillingPartyChanging) {
+            const partyAccess = await requirePartyBranchAccess(auth, newBillingPartyId);
+            if (!partyAccess.ok) return partyAccess.response;
+        }
+
+        // CN edits and their bill changes must commit or roll back together.
+        const { data, error } = await supabase.rpc('update_consignment_with_billing', {
+            p_consignment_id: id,
+            p_patch: updateData,
+            p_remove_from_bills: body.force_remove_from_bills === true,
+            p_move_bill_id: body.force_move_bill_to_new_party ? body.bill_id_to_move || null : null,
+        });
 
         if (error) {
-            return NextResponse.json({ error: error.message }, { status: 400 });
+            const status = error.code === 'P0409' ? 409
+                : error.code === '42501' ? 403 : 400;
+            return NextResponse.json({ error: error.message }, { status });
         }
-
-        // ── Move entire bill to new party (single-CN bill reassignment) ──────
-        // When the bill had only this one CN and the user chose to move the whole
-        // bill rather than just unlinking the CN, reassign the bill's party_id.
-        if (body.force_move_bill_to_new_party && body.bill_id_to_move && isBillingPartyChanging && existing.billing_party_id && newBillingPartyId) {
-            await supabase.rpc('fn_reassign_billing_record_party', {
-                p_bill_id: String(body.bill_id_to_move),
-                p_old_party_id: String(existing.billing_party_id),
-                p_new_party_id: String(newBillingPartyId),
-                p_confirm_move_payments: true,
-                p_reason: null,
-            });
-        }
-        // ─────────────────────────────────────────────────────────────────────
-
-        // ── Remove CN from old active bills (cancel or billing-party change) ──
-        const shouldRemoveFromBills = body.force_remove_from_bills && (isCancelling || isBillingPartyChanging);
-        if (shouldRemoveFromBills) {
-            const { data: coveringBills } = await supabase.rpc(
-                'find_active_bills_covering_cns',
-                // NOTE: the CN has already been updated above, so we query BEFORE the
-                // new billing_party_id takes effect in the index. Use the old cn_no.
-                { p_cn_nos: [String(existing.cn_no)], p_exclude_billing_record_id: null },
-            ) as { data: Array<{ id: string; party_id: string; covered_cn_nos: string[] | null }> | null };
-
-            for (const bill of (coveringBills || [])) {
-                const current: string[] = Array.isArray(bill.covered_cn_nos) ? bill.covered_cn_nos : [];
-                const updated = current.filter(
-                    (cn) => String(cn).trim() !== String(existing.cn_no).trim(),
-                );
-                if (updated.length !== current.length) {
-                    await supabase
-                        .from('party_billing_records')
-                        .update({ covered_cn_nos: updated })
-                        .eq('id', bill.id);
-                }
-            }
-        }
-        // ─────────────────────────────────────────────────────────────────────
 
         return NextResponse.json(data);
     } catch (error) {

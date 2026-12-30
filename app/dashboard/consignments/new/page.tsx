@@ -2162,11 +2162,11 @@ function NewConsignmentForm() {
                                                     <div className="rounded-md border divide-y text-xs">
                                                         <div className="px-3 py-2">
                                                             <span className="font-semibold text-foreground">Option A — Remove CN from bill:</span>
-                                                            <span className="text-muted-foreground"> The old bill becomes empty (you can cancel it manually). This CN appears as unbilled in the new party.</span>
+                                                            <span className="text-muted-foreground"> The bill amount is recalculated. If no charges remain, the old bill is cancelled automatically. This CN appears as unbilled in the new party.</span>
                                                         </div>
                                                         <div className="px-3 py-2">
                                                             <span className="font-semibold text-foreground">Option B — Move entire bill to new party:</span>
-                                                            <span className="text-muted-foreground"> The bill (same bill number &amp; amount) is transferred to the new billing party along with this CN.</span>
+                                                            <span className="text-muted-foreground"> The bill (same bill number &amp; amount) is transferred to the new billing party along with this CN and any payments linked only to this bill. Payments covering other bills must be reversed first.</span>
                                                         </div>
                                                     </div>
                                                 </div>
@@ -2180,7 +2180,7 @@ function NewConsignmentForm() {
                                         ) : (
                                             <p>
                                                 Cancelling this CN will <span className="font-bold text-destructive">remove</span> it from the bill{cancelBillWarning.bills.length > 1 ? 's' : ''} above.
-                                                The bill amount will remain unchanged — open the bill to adjust it if needed.
+                                                The bill amount will be recalculated. If no charges remain, the bill will be cancelled automatically. Reverse active linked payments before removing this CN.
                                             </p>
                                         )}
                                     </div>

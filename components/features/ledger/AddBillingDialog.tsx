@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useDocumentNumber } from '@/hooks/useDocumentNumber';
+import React, { useEffect, useMemo, useState } from 'react';
 import { FileText, Loader2 } from 'lucide-react';
 import { composeBillRefNo, getBillRefPrefix } from '@/lib/billRef';
 import { Button } from '@/components/ui/button';
@@ -53,52 +54,15 @@ export function AddBillingDialog({
     const emptyForm = () => ({
         billing_date: new Date().toISOString().split('T')[0],
         amount: '',
-        bill_ref_no: '',
         narration: '',
         covered_cn_nos: [] as string[],
         vehicle_cancel_items: [] as BillingVehicleCancelDraftItem[],
     });
     const [form, setForm] = useState(emptyForm);
     const [saving, setSaving] = useState(false);
-    const lastAutoPrefixRef = useRef('');
-
     useEffect(() => {
-        if (!open) {
-            lastAutoPrefixRef.current = '';
-            return;
-        }
-        lastAutoPrefixRef.current = '';
-        setForm(emptyForm());
+        if (open) setForm(emptyForm());
     }, [open, partyId]);
-
-    useEffect(() => {
-        if (!open || !partyId) return;
-        const date = form.billing_date;
-        const prefix = getBillRefPrefix(date);
-        if (lastAutoPrefixRef.current && lastAutoPrefixRef.current === prefix) return;
-
-        let cancelled = false;
-        void (async () => {
-            try {
-                const res = await fetch(`/api/ledger/${partyId}/billing/next-ref?date=${encodeURIComponent(date)}`);
-                if (!res.ok || cancelled) return;
-                const json = await res.json() as { next_suffix: string };
-                if (cancelled) return;
-                lastAutoPrefixRef.current = prefix;
-                setForm((f) => (
-                    getBillRefPrefix(f.billing_date) === prefix
-                        ? { ...f, bill_ref_no: json.next_suffix }
-                        : f
-                ));
-            } catch {
-                // silently fail — user can enter manually
-            }
-        })();
-
-        return () => {
-            cancelled = true;
-        };
-    }, [open, partyId, form.billing_date]);
 
     const consignmentBreakup = useMemo(
         () => buildConsignmentBreakup(consignments, form.covered_cn_nos),
@@ -115,13 +79,18 @@ export function AddBillingDialog({
     const displayedExtraChargeTotal = roundMoney(consignmentBreakup.otherChargeTotal + enteredOtherChargeAmount);
     const finalBillAmount = roundMoney(consignmentBreakup.cnChargeTotal + enteredOtherChargeAmount + vehicleCancelTotal);
 
+    const number = useDocumentNumber(
+        open && partyId ? `/api/ledger/${partyId}/billing/next-ref?prefix=${encodeURIComponent(billRefPrefix)}` : null,
+        'next_suffix'
+    );
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!partyId) {
             toast.error('Select a party first');
             return;
         }
-        if (!form.bill_ref_no.trim()) {
+        if (!number.automatic && !number.value.trim()) {
             toast.error('Bill No is required');
             return;
         }
@@ -143,7 +112,8 @@ export function AddBillingDialog({
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     billing_date: form.billing_date,
-                    bill_ref_no: composeBillRefNo(form.billing_date, form.bill_ref_no),
+                    bill_ref_no: composeBillRefNo(form.billing_date, number.value),
+                    auto_number: number.automatic,
                     narration: form.narration,
                     added_other_charges_amount: enteredOtherChargeAmount,
                     vehicle_cancel_items: vehicleCancelDraftToItems(form.vehicle_cancel_items),
@@ -154,7 +124,8 @@ export function AddBillingDialog({
                 const err = await res.json();
                 throw new Error(err.error || 'Failed to create billing record');
             }
-            toast.success('Billing record created successfully');
+            const saved = await res.json();
+            toast.success(`Bill ${saved.bill_ref_no} created`);
             onSuccess();
             onClose();
             setForm(emptyForm());
@@ -193,13 +164,14 @@ export function AddBillingDialog({
                                             {billRefPrefix}
                                         </div>
                                         <Input
-                                            placeholder="Enter bill number"
-                                            value={form.bill_ref_no}
-                                            onChange={e => setForm(f => ({ ...f, bill_ref_no: e.target.value }))}
+                                            placeholder="Assigned on save"
+                                            value={number.value}
+                                            onChange={e => number.setManual(e.target.value)}
                                             className="h-full border-0 shadow-none focus-visible:ring-0"
-                                            required
+                                            required={!number.automatic}
                                         />
                                     </div>
+                                    <p className="text-xs text-muted-foreground">{number.automatic ? 'Suggested number · confirmed on save' : 'Manually entered number'}</p>
                                 </div>
                             </div>
 
