@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getBillRefPrefix } from '@/lib/billRef';
 import { prepareBillingSnapshot } from '@/lib/server/billingSnapshot';
 import { findDuplicateGlobalBillRefNo } from '@/lib/server/billRefDuplicates';
 import { requireAuthz, requirePartyBranchAccess } from '@/lib/server/requireAuthz';
@@ -43,20 +44,23 @@ export async function POST(
     } = body;
     const normalizedBillRefNo = String(bill_ref_no || '').trim();
 
-    if (!billing_date || !normalizedBillRefNo) {
+    const automatic = body.auto_number === true;
+    if (!billing_date || (!automatic && !normalizedBillRefNo)) {
         return NextResponse.json({ error: 'billing_date and bill_ref_no are required' }, { status: 400 });
     }
 
-    const { duplicateRecordId, error: duplicateBillRefError } = await findDuplicateGlobalBillRefNo(supabase, {
-        billRefNo: normalizedBillRefNo,
-    });
+    if (!automatic) {
+        const { duplicateRecordId, error: duplicateBillRefError } = await findDuplicateGlobalBillRefNo(supabase, {
+            billRefNo: normalizedBillRefNo,
+        });
 
-    if (duplicateBillRefError) {
-        return NextResponse.json({ error: duplicateBillRefError }, { status: 500 });
-    }
+        if (duplicateBillRefError) {
+            return NextResponse.json({ error: duplicateBillRefError }, { status: 500 });
+        }
 
-    if (duplicateRecordId) {
-        return NextResponse.json({ error: 'Bill reference number already exists' }, { status: 400 });
+        if (duplicateRecordId) {
+            return NextResponse.json({ error: 'Bill reference number already exists' }, { status: 400 });
+        }
     }
 
     const { data: snapshotData, error: snapshotError } = await prepareBillingSnapshot(supabase, {
@@ -74,7 +78,7 @@ export async function POST(
         return NextResponse.json({ error: 'Bill amount must be greater than zero' }, { status: 400 });
     }
 
-    const normalizedNarration = narration?.trim() || `Freight bill ${normalizedBillRefNo}`;
+    const normalizedNarration = narration?.trim() || (automatic ? null : `Freight bill ${normalizedBillRefNo}`);
 
     const { data, error } = await supabase
         .from('party_billing_records')
@@ -85,7 +89,8 @@ export async function POST(
             billing_period_from: billing_period_from || null,
             billing_period_to: billing_period_to || null,
             amount: snapshotData.finalBillAmount,
-            bill_ref_no: normalizedBillRefNo,
+            bill_ref_no: automatic ? getBillRefPrefix(billing_date) : normalizedBillRefNo,
+            assign_bill_number: automatic,
             narration: normalizedNarration,
             covered_cn_nos: snapshotData.normalizedCoveredCnNos,
             cn_total_amount: snapshotData.cnTotalAmount,
@@ -101,6 +106,9 @@ export async function POST(
         .single();
 
     if (error) {
+        if (error.code === '23505' && /bill_ref_no|bill reference number/i.test(error.message)) {
+            return NextResponse.json({ error: 'Bill reference number already exists' }, { status: 409 });
+        }
         console.error('Failed to create billing record:', error);
         return NextResponse.json({ error: error.message }, { status: 500 });
     }

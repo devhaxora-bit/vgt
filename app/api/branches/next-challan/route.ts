@@ -50,9 +50,15 @@ export async function GET(request: Request) {
         return NextResponse.json({ error: `Branch not found: ${requested}` }, { status: 404 });
     }
 
+    const available = await supabase.rpc('available_challan_number', {
+        p_start: data.next_challan_no ?? 300066955,
+    });
+    if (available.error) {
+        return NextResponse.json({ error: available.error.message }, { status: 500 });
+    }
     return NextResponse.json({
         code: data.code,
         prefix: data.challan_prefix || '',
-        nextNo: data.next_challan_no || 300066955
+        nextNo: available.data
     });
 }

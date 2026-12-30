@@ -407,6 +407,8 @@ const normalizeSnapshotRows = (value: unknown): BillingConsignmentSnapshotRow[] 
             charge_wt: snapshotRow.charge_wt ? String(snapshotRow.charge_wt) : null,
             load_unit: snapshotRow.load_unit ? String(snapshotRow.load_unit) : null,
             basic_freight: basicFreight,
+            charged_weight: snapshotRow.charged_weight == null ? undefined : parseMoney(snapshotRow.charged_weight),
+            actual_weight: snapshotRow.actual_weight == null ? undefined : parseMoney(snapshotRow.actual_weight),
             is_fixed_rate: Boolean(snapshotRow.is_fixed_rate)
                 || isFixedFreightRate(snapshotRow.freight_rate, snapshotRow.basic_freight),
             freight_rate: roundMoney(parseMoney(snapshotRow.freight_rate)),
@@ -499,56 +501,10 @@ const buildLiveSnapshotRows = (record: BillingRecord, consignments: Consignment[
     });
 };
 
-const enrichBillRowFromLive = (
-    row: BillingConsignmentSnapshotRow,
-    live?: Consignment,
-): BillingConsignmentSnapshotRow => {
-    if (!live) return row;
-
-    const isFixed = isFixedFreightRate(live.freight_rate, live.basic_freight);
-    const liveRate = roundMoney(parseMoney(live.freight_rate));
-
-    return {
-        ...row,
-        load_unit: live.load_unit ? String(live.load_unit).toUpperCase() : row.load_unit,
-        basic_freight: roundMoney(parseMoney(live.basic_freight)),
-        charged_weight: parseMoney(live.charged_weight),
-        actual_weight: parseMoney(live.actual_weight),
-        is_fixed_rate: isFixed || row.is_fixed_rate,
-        freight_rate: row.freight_rate > 0 ? row.freight_rate : liveRate,
-        charge_wt: formatBillChargeWeight(
-            live.charged_weight,
-            live.actual_weight,
-            live.load_unit,
-        ) ?? row.charge_wt,
-    };
-};
-
-const enrichBillRowIncludeInfo = (
-    row: BillingConsignmentSnapshotRow,
-    consignments: Consignment[],
-): BillingConsignmentSnapshotRow => {
-    if (isFreightIncludedCn(row)) return row;
-
-    const live = consignments.find((consignment) => consignment.cn_no === row.cn_no);
-    if (!live?.freight_included || !live.parent_cn_no) return row;
-
-    return {
-        ...row,
-        freight_included: true,
-        parent_cn_no: live.parent_cn_no,
-    };
-};
-
 const buildBillDetailRows = (record: BillingRecord, consignments: Consignment[]) => {
     const snapshotRows = normalizeSnapshotRows(record.consignment_snapshot);
-    if (snapshotRows.length > 0) {
-        const cnLookup = new Map(consignments.map((c) => [c.cn_no, c]));
-        return snapshotRows.map((row) => {
-            const withInclude = enrichBillRowIncludeInfo(row, consignments);
-            return enrichBillRowFromLive(withInclude, cnLookup.get(withInclude.cn_no));
-        });
-    }
+    // A saved bill must not change when its source CN is subsequently edited.
+    if (snapshotRows.length > 0) return snapshotRows;
     return buildLiveSnapshotRows(record, consignments);
 };
 

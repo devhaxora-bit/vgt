@@ -37,7 +37,7 @@ export function SiteFooter() {
           <div>
             <p className="marketing-eyebrow text-white/40">Vizianagaram office</p>
             <div className="mt-5 grid gap-4 text-sm leading-6 text-white/68">
-              <a href="mailto:vsp@visakhagolden.com" className="footer-contact"><Mail size={16} /> vsp@visakhagolden.com</a>
+              <a href="mailto:support@visakhagolden.com" className="footer-contact"><Mail size={16} /> support@visakhagolden.com</a>
               <a href="https://maps.google.com/?q=D.+No.+8-19-58%2FA,+Gopal+Nagar,+Vizianagaram,+Andhra+Pradesh+535003" target="_blank" rel="noreferrer" className="footer-contact items-start"><MapPin className="mt-1" size={16} /> <span>D. No. 8-19-58/A, Gopal Nagar,<br />Near Bank Colony, Vizianagaram,<br />Andhra Pradesh 535003</span></a>
             </div>
           </div>

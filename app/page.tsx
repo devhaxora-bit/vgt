@@ -23,7 +23,7 @@ export default function Home() {
           <div className="marketing-hero-copy max-w-5xl">
             <p className="marketing-hero-label">India-wide road transport</p>
             <h1 className="marketing-hero-title">The right vehicle.<br /><span>For every load.</span></h1>
-            <p className="marketing-hero-summary mx-auto">Goods, containers, closed-body transport and ODC cargo—planned from Vizianagaram and moved across India.</p>
+            <p className="marketing-hero-summary mx-auto">Open Trucks, Containers, Closed-Body Transport &amp; ODC Cargo – Reliable Logistics Solutions Across PAN India.</p>
             <div className="marketing-hero-actions">
               <a href="tel:+919392223404" className="marketing-button marketing-button-light marketing-hero-call"><Phone size={16} /> Call 93922 23404</a>
               <Link href="/services" className="marketing-hero-link">View our services <ArrowRight size={17} /></Link>
