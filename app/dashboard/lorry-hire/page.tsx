@@ -20,6 +20,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { DataLoader } from '@/components/ui/loader';
 import { ChallanDetailsDialog } from '@/components/features/challans/ChallanDetailsDialog';
 import { ChallanLinkedCnsCell, type LinkedCnPreview } from '@/components/features/challans/ChallanLinkedCnsCell';
 import { ConsignmentDetailsDialog } from '@/components/features/consignments/ConsignmentDetailsDialog';
@@ -173,7 +174,7 @@ export default function LorryHirePage() {
                     {selected && <Button className="h-8 px-2 text-xs" size="sm" type="button" variant="outline" onClick={() => { setSelectedId(''); setSearch(''); }}>Change challan</Button>}
                 </div>
             </div>
-            {loading && <p className="text-sm text-muted-foreground">Loading challans…</p>}
+            {loading && <DataLoader size="sm" inline label="Loading challans…" className="justify-start" />}
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             <>
                 <fieldset disabled={!selected || !data.can_pay} className="min-w-0">

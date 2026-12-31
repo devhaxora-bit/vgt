@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { DataLoader } from '@/components/ui/loader';
 import { PartyAutocomplete } from '@/components/PartyAutocomplete';
 import { formatMoney } from '@/lib/money';
 import { numberToWords } from '@/lib/utils';
@@ -297,7 +298,7 @@ export function OnAccount(props: Props) {
                     </Table>
                 </div>
             )}
-            {!data && !error && <p>Loading advances…</p>}
+            {!data && !error && <DataLoader size="sm" inline label="Loading advances…" className="justify-start" />}
             {list ? (
                 <History rows={data?.history || []} />
             ) : (

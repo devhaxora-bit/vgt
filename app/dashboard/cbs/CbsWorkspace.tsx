@@ -157,13 +157,22 @@ type Preset = keyof typeof presets;
 export default function CbsWorkspace({
     entryMode = false,
     onAccount = false,
+    onAccountQuery = false,
     receiptPage,
     voucherPage = false,
     initialBranch = '',
-}: { entryMode?: boolean; onAccount?: boolean; receiptPage?: 'new' | 'list'; voucherPage?: boolean; initialBranch?: string }) {
+}: { entryMode?: boolean; onAccount?: boolean; onAccountQuery?: boolean; receiptPage?: 'new' | 'list'; voucherPage?: boolean; initialBranch?: string }) {
     const searchParams = useSearchParams();
+    const isOnAccountQuery = onAccountQuery || searchParams.get('query') === '1';
     const [preset, setPreset] = useState<Preset>();
-    const [section, setSection] = useState<'menu' | 'account' | 'adjustments'>(onAccount ? 'account' : 'menu');
+    const [section, setSection] = useState<'menu' | 'account' | 'adjustments'>(
+        onAccount ? (isOnAccountQuery ? 'adjustments' : 'account') : 'menu',
+    );
+    useEffect(() => {
+        if (onAccount) {
+            setSection(isOnAccountQuery ? 'adjustments' : 'account');
+        }
+    }, [onAccount, isOnAccountQuery]);
 
     const [data, setData] = useState<Data>(emptyData);
     const [branch, setBranch] = useState(initialBranch);

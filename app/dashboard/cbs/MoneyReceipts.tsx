@@ -11,6 +11,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@
 import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog, DialogContent, DialogTitle, DialogHeader, DialogDescription } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { DataLoader } from '@/components/ui/loader';
 import { formatMoney, roundMoney } from '@/lib/money';
 import { numberToWords } from '@/lib/utils';
 import { BankAccounts, bankLabel, type BankAccount } from './BankAccounts';
@@ -323,9 +324,13 @@ function ReceiptList(props: Props) {
                     </TableBody>
                 </Table>
                 {!results.length && !error && (
-                    <p className="p-6 text-center text-sm text-muted-foreground">
-                        {loading ? 'Loading receipts…' : 'No matching receipts'}
-                    </p>
+                    loading ? (
+                        <DataLoader size="sm" inline label="Loading receipts…" className="p-6" />
+                    ) : (
+                        <p className="p-6 text-center text-sm text-muted-foreground">
+                            No matching receipts
+                        </p>
+                    )
                 )}
                 {results.length > 10 && (
                     <div className="flex items-center justify-end gap-2 p-2 text-xs">
