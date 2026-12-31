@@ -1,15 +1,16 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { format } from 'date-fns';
-import { Banknote, Loader2, Pencil, Plus, RotateCcw, Search, Trash2, XCircle } from 'lucide-react';
+import { Loader2, Pencil, Plus, RotateCcw, Search, Trash2, X, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { AddPaymentDialog } from '@/components/features/ledger/AddPaymentDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
+import { DatePicker } from '@/components/ui/date-picker';
 import {
     Dialog, DialogContent, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
@@ -19,11 +20,13 @@ import {
     Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import {
-    Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+    Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import { TableLoader } from '@/components/ui/loader';
+import { useDebounce } from '@/hooks/use-debounce';
 import {
     fmtMoney,
+    roundMoney,
     type BillingRecord,
     type PaymentReceipt,
 } from '@/lib/ledgerUi';
@@ -59,10 +62,14 @@ export default function PaymentEntryPage() {
     });
     const [loading, setLoading] = useState(false);
     const [search, setSearch] = useState('');
+    const debouncedSearch = useDebounce(search, 300);
     const [status, setStatus] = useState('ALL');
     const [dateFrom, setDateFrom] = useState('');
     const [dateTo, setDateTo] = useState('');
     const [isAdmin, setIsAdmin] = useState(false);
+
+    const [currentPage, setCurrentPage] = useState(1);
+    const [rowsPerPage, setRowsPerPage] = useState(25);
 
     const [editing, setEditing] = useState<PaymentListRow | null>(null);
     const [billingRecords, setBillingRecords] = useState<BillingRecord[]>([]);
@@ -76,8 +83,8 @@ export default function PaymentEntryPage() {
     const loadPayments = useCallback(async () => {
         setLoading(true);
         try {
-            const params = new URLSearchParams({ limit: '300' });
-            if (search.trim()) params.set('search', search.trim());
+            const params = new URLSearchParams({ limit: '500' });
+            if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim());
             if (status !== 'ALL') params.set('status', status);
             if (dateFrom) params.set('date_from', dateFrom);
             if (dateTo) params.set('date_to', dateTo);
@@ -92,7 +99,7 @@ export default function PaymentEntryPage() {
         } finally {
             setLoading(false);
         }
-    }, [search, status, dateFrom, dateTo]);
+    }, [debouncedSearch, status, dateFrom, dateTo]);
 
     useEffect(() => {
         void loadPayments();
@@ -104,6 +111,49 @@ export default function PaymentEntryPage() {
             .then((r) => setIsAdmin(r?.data?.role === 'admin'))
             .catch(console.error);
     }, []);
+
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [payments, rowsPerPage]);
+
+    const totalPages = Math.max(1, Math.ceil(payments.length / rowsPerPage));
+    const safePage = Math.min(currentPage, totalPages);
+    const paginatedPayments = useMemo(
+        () => payments.slice((safePage - 1) * rowsPerPage, safePage * rowsPerPage),
+        [payments, safePage, rowsPerPage],
+    );
+
+    const pageNumbers = useMemo(() => {
+        const pages: number[] = [];
+        const maxVisible = 5;
+        let start = Math.max(1, safePage - Math.floor(maxVisible / 2));
+        const end = Math.min(totalPages, start + maxVisible - 1);
+        if (end - start + 1 < maxVisible) start = Math.max(1, end - maxVisible + 1);
+        for (let i = start; i <= end; i++) pages.push(i);
+        return pages;
+    }, [safePage, totalPages]);
+
+    const totals = useMemo(() => {
+        let activeCount = 0;
+        let deletedCount = 0;
+        let settledTotal = 0;
+        let receivedTotal = 0;
+        for (const p of payments) {
+            if (p.status === 'ACTIVE') {
+                activeCount += 1;
+                settledTotal += Number(p.amount || 0);
+                receivedTotal += Number(p.actual_received_amount ?? p.amount ?? 0);
+            } else {
+                deletedCount += 1;
+            }
+        }
+        return {
+            activeCount,
+            deletedCount,
+            settledTotal: roundMoney(settledTotal),
+            receivedTotal: roundMoney(receivedTotal),
+        };
+    }, [payments]);
 
     const openEdit = async (payment: PaymentListRow) => {
         if (payment.status !== 'ACTIVE') {
@@ -168,75 +218,61 @@ export default function PaymentEntryPage() {
         setDateTo('');
     };
 
+    const hasActiveFilters = search !== '' || status !== 'ALL' || !!dateFrom || !!dateTo;
+    const totalPaymentsShown = summary.count || payments.length;
+    const activePaymentsCount = summary.active_count ?? totals.activeCount;
+    const totalSettled = summary.total_settled ?? totals.settledTotal;
+    const totalReceived = summary.total_received ?? totals.receivedTotal;
+
     return (
-        <div className="space-y-6 p-4 md:p-6">
-            <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-                        <Banknote className="h-6 w-6 text-primary" /> Payment Entry
-                    </h1>
-                    <p className="text-sm text-muted-foreground">
-                        Search and filter all receipts. Soft-deleted payments stay listed but are excluded from ledger totals.
-                    </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                    <Button variant="outline" size="sm" asChild>
+        <div className="space-y-2 p-2 md:px-4">
+            <div className="flex flex-wrap items-center justify-between gap-1">
+                <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Link href="/dashboard" className="hover:underline">Dashboard</Link>
+                    <span className="hidden sm:inline">/ Finance &amp; Accounts</span>
+                    / <h1 className="font-semibold text-foreground" aria-current="page">Payment Entry</h1>
+                </nav>
+                <div className="flex gap-1">
+                    <Button variant="outline" size="sm" className="h-7 px-2 text-xs" asChild>
                         <Link href="/dashboard/ledger">Party Ledger</Link>
                     </Button>
-                    <Button size="sm" asChild>
+                    <Button size="sm" className="h-7 px-2 text-xs" asChild>
                         <Link href="/dashboard/payment-entry/new">
-                            <Plus className="h-4 w-4 mr-1" /> Create Payment
+                            <Plus className="h-3.5 w-3.5" /> Create Payment
                         </Link>
                     </Button>
                 </div>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
-                <Card>
-                    <CardHeader className="pb-2">
-                        <CardTitle className="text-xs font-bold uppercase text-muted-foreground">Payments Shown</CardTitle>
-                    </CardHeader>
-                    <CardContent className="text-2xl font-bold font-mono">{summary.count}</CardContent>
-                </Card>
-                <Card>
-                    <CardHeader className="pb-2">
-                        <CardTitle className="text-xs font-bold uppercase text-muted-foreground">Active Settled</CardTitle>
-                    </CardHeader>
-                    <CardContent className="text-2xl font-bold font-mono">
-                        ₹{fmtMoney(summary.total_settled)}
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardHeader className="pb-2">
-                        <CardTitle className="text-xs font-bold uppercase text-muted-foreground">Active Received</CardTitle>
-                    </CardHeader>
-                    <CardContent className="text-2xl font-bold font-mono text-primary">
-                        ₹{fmtMoney(summary.total_received)}
-                    </CardContent>
-                </Card>
-            </div>
-
-            <Card>
-                <CardHeader className="pb-3">
-                    <CardTitle className="text-base">Filters</CardTitle>
-                </CardHeader>
-                <CardContent className="grid gap-3 md:grid-cols-5">
-                    <div className="space-y-1.5 md:col-span-2">
-                        <Label className="text-xs uppercase text-muted-foreground">Search</Label>
+            <Card className="gap-0 rounded-md py-0 shadow-sm">
+                <CardContent className="grid grid-cols-2 items-end gap-2 p-2 md:grid-cols-[2fr_1fr_1.7fr_auto_auto] [&>div]:min-w-0">
+                    <div className="col-span-2 space-y-1 md:col-span-1">
+                        <span className="text-xs font-medium text-muted-foreground">Search payments</span>
                         <div className="relative">
-                            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                            <Search className="absolute left-2.5 top-2 h-4 w-4 text-muted-foreground" />
                             <Input
-                                className="h-9 pl-8"
+                                aria-label="Search payments"
+                                className="h-8 pl-8 pr-7 text-xs"
                                 placeholder="Party / UTR / mode…"
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                             />
+                            {search && (
+                                <button
+                                    type="button"
+                                    aria-label="Clear search"
+                                    onClick={() => setSearch('')}
+                                    className="absolute right-2 top-2 text-muted-foreground hover:text-foreground"
+                                >
+                                    <X className="h-3.5 w-3.5" />
+                                </button>
+                            )}
                         </div>
                     </div>
-                    <div className="space-y-1.5">
-                        <Label className="text-xs uppercase text-muted-foreground">Status</Label>
+                    <div className="space-y-1">
+                        <span className="text-xs font-medium text-muted-foreground">Status</span>
                         <Select value={status} onValueChange={setStatus}>
-                            <SelectTrigger className="h-9">
+                            <SelectTrigger size="sm" className="w-full min-w-0 px-2 text-xs [&>span]:truncate">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -246,53 +282,86 @@ export default function PaymentEntryPage() {
                             </SelectContent>
                         </Select>
                     </div>
-                    <div className="space-y-1.5">
-                        <Label className="text-xs uppercase text-muted-foreground">From</Label>
-                        <Input type="date" className="h-9" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+                    <div className="col-span-2 space-y-1 md:col-span-1">
+                        <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+                            <span>Payment dates</span>
+                            {(dateFrom || dateTo) && (
+                                <button
+                                    type="button"
+                                    onClick={() => { setDateFrom(''); setDateTo(''); }}
+                                    className="flex items-center gap-1 hover:text-foreground"
+                                >
+                                    <X className="size-3" />Clear dates
+                                </button>
+                            )}
+                        </div>
+                        <div className="grid grid-cols-2 gap-1">
+                            <DatePicker
+                                className="h-8 w-full min-w-0 gap-1 px-2 text-xs [&_svg]:mr-0"
+                                placeholder="From"
+                                value={dateFrom}
+                                onChange={setDateFrom}
+                            />
+                            <DatePicker
+                                className="h-8 w-full min-w-0 gap-1 px-2 text-xs [&_svg]:mr-0"
+                                placeholder="To"
+                                value={dateTo}
+                                onChange={setDateTo}
+                            />
+                        </div>
                     </div>
-                    <div className="space-y-1.5">
-                        <Label className="text-xs uppercase text-muted-foreground">To</Label>
-                        <Input type="date" className="h-9" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
-                    </div>
-                    <div className="md:col-span-5 flex gap-2">
-                        <Button variant="outline" size="sm" onClick={() => void loadPayments()} disabled={loading}>
-                            {loading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <RotateCcw className="h-4 w-4 mr-1" />}
-                            Refresh
-                        </Button>
-                        <Button variant="ghost" size="sm" onClick={clearFilters}>Clear filters</Button>
-                    </div>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-8 px-2 text-xs"
+                        onClick={() => void loadPayments()}
+                        disabled={loading}
+                        title="Refresh payments"
+                    >
+                        {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
+                        <span className="hidden lg:inline">Refresh</span>
+                    </Button>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={!hasActiveFilters}
+                        className="h-8 px-2 text-xs md:size-8 md:p-0"
+                        aria-label="Reset filters"
+                        title="Reset filters"
+                        onClick={clearFilters}
+                    >
+                        <X className="h-3.5 w-3.5" />
+                        <span className="md:hidden">Reset</span>
+                    </Button>
                 </CardContent>
             </Card>
 
-            <Card>
-                <CardHeader className="pb-3">
-                    <CardTitle className="text-base">All Payments</CardTitle>
-                </CardHeader>
+            <Card className="gap-0 overflow-hidden rounded-md border py-0 shadow-sm">
                 <CardContent className="p-0">
                     <div className="overflow-x-auto">
-                        <Table className="min-w-[1000px] table-fixed">
+                        <Table className="min-w-[1000px] table-fixed" aria-label="Payments">
                             <TableHeader>
-                                <TableRow>
-                                    <TableHead className="w-[110px]">Date</TableHead>
+                                <TableRow className="hover:bg-transparent">
+                                    <TableHead className="w-[100px]">Date</TableHead>
                                     <TableHead className="w-[220px]">Party</TableHead>
-                                    <TableHead className="w-[100px]">Mode</TableHead>
-                                    <TableHead className="w-[160px]">Reference</TableHead>
-                                    <TableHead className="w-[120px] text-right">Settled</TableHead>
-                                    <TableHead className="w-[120px] text-right">Received</TableHead>
-                                    <TableHead className="w-[100px]">Status</TableHead>
-                                    <TableHead className="w-[220px] text-right">Actions</TableHead>
+                                    <TableHead className="w-[95px]">Mode</TableHead>
+                                    <TableHead className="w-[170px]">Reference</TableHead>
+                                    <TableHead className="w-[115px] text-right">Settled</TableHead>
+                                    <TableHead className="w-[115px] text-right">Received</TableHead>
+                                    <TableHead className="w-[95px]">Status</TableHead>
+                                    <TableHead className="w-[200px] text-right">Actions</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {loading && payments.length === 0 ? (
                                     <TableLoader colSpan={8} label="Loading payments…" />
-                                ) : payments.length === 0 ? (
+                                ) : paginatedPayments.length === 0 ? (
                                     <TableRow>
-                                        <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
+                                        <TableCell colSpan={8} className="h-24 text-center text-muted-foreground">
                                             No payments found. Create a payment to get started.
                                         </TableCell>
                                     </TableRow>
-                                ) : payments.map((payment) => {
+                                ) : paginatedPayments.map((payment) => {
                                     const isDeleted = payment.status === 'REVERSED';
                                     return (
                                     <TableRow
@@ -301,18 +370,22 @@ export default function PaymentEntryPage() {
                                     >
                                         <TableCell className="whitespace-nowrap">{fmtDate(payment.receipt_date)}</TableCell>
                                         <TableCell className="vgt-table-cell-wrap min-w-0 overflow-hidden">
-                                            <div className="font-medium truncate" title={payment.party_name}>{payment.party_name}</div>
-                                            <div className="text-xs text-muted-foreground truncate">{payment.party_code}</div>
+                                            <div className="flex items-center gap-1.5 min-w-0">
+                                                <span className="font-medium truncate" title={payment.party_name}>{payment.party_name}</span>
+                                                {payment.party_code && (
+                                                    <span className="shrink-0 font-mono text-[10px] text-muted-foreground">{payment.party_code}</span>
+                                                )}
+                                            </div>
                                         </TableCell>
                                         <TableCell className="whitespace-nowrap">
-                                            <Badge variant="secondary">{payment.payment_mode}</Badge>
+                                            <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">{payment.payment_mode}</Badge>
                                         </TableCell>
                                         <TableCell className="vgt-table-cell-wrap min-w-0 overflow-hidden">
                                             <div className="font-mono text-xs truncate" title={payment.reference_no || undefined}>
                                                 {payment.reference_no || '—'}
                                             </div>
                                             {payment.bank_name ? (
-                                                <div className="text-muted-foreground text-xs truncate" title={payment.bank_name}>
+                                                <div className="text-muted-foreground text-[11px] truncate" title={payment.bank_name}>
                                                     {payment.bank_name}
                                                 </div>
                                             ) : null}
@@ -331,7 +404,7 @@ export default function PaymentEntryPage() {
                                         <TableCell className="whitespace-nowrap">
                                             <Badge
                                                 variant={payment.status === 'ACTIVE' ? 'default' : 'outline'}
-                                                className={isDeleted ? 'border-red-200 bg-red-50 text-red-700' : undefined}
+                                                className={`h-5 px-1.5 text-[10px] ${isDeleted ? 'border-red-200 bg-red-50 text-red-700' : ''}`}
                                             >
                                                 {paymentStatusLabel(payment.status)}
                                             </Badge>
@@ -343,6 +416,7 @@ export default function PaymentEntryPage() {
                                                         <Button
                                                             variant="ghost"
                                                             size="sm"
+                                                            className="h-6 px-1.5 text-xs"
                                                             disabled={editLoading}
                                                             onClick={() => void openEdit(payment)}
                                                         >
@@ -351,7 +425,7 @@ export default function PaymentEntryPage() {
                                                         <Button
                                                             variant="ghost"
                                                             size="sm"
-                                                            className="text-destructive hover:bg-destructive/10"
+                                                            className="h-6 px-1.5 text-xs text-destructive hover:bg-destructive/10"
                                                             onClick={() => {
                                                                 setDeleteTarget(payment);
                                                                 setDeleteReason('');
@@ -361,7 +435,7 @@ export default function PaymentEntryPage() {
                                                         </Button>
                                                     </>
                                                 )}
-                                                <Button variant="ghost" size="sm" asChild>
+                                                <Button variant="ghost" size="sm" className="h-6 px-1.5 text-xs" asChild>
                                                     <Link href={`/dashboard/ledger/${payment.party_id}`}>Ledger</Link>
                                                 </Button>
                                             </div>
@@ -370,7 +444,116 @@ export default function PaymentEntryPage() {
                                     );
                                 })}
                             </TableBody>
+                            {payments.length > 0 && (
+                                <TableFooter>
+                                    <TableRow className="bg-muted/60 font-semibold hover:bg-muted/60">
+                                        <TableCell colSpan={2} className="py-1.5 text-xs font-bold uppercase tracking-wide">
+                                            Total ({totalPaymentsShown} payments)
+                                        </TableCell>
+                                        <TableCell colSpan={2} className="py-1.5 text-xs text-muted-foreground">
+                                            {activePaymentsCount} Active
+                                            {totals.deletedCount > 0 ? ` · ${totals.deletedCount} Deleted` : ''}
+                                        </TableCell>
+                                        <TableCell className="py-1.5 text-right font-mono text-xs font-bold whitespace-nowrap">
+                                            ₹{fmtMoney(totalSettled)}
+                                        </TableCell>
+                                        <TableCell className="py-1.5 text-right font-mono text-xs font-bold text-primary whitespace-nowrap">
+                                            ₹{fmtMoney(totalReceived)}
+                                        </TableCell>
+                                        <TableCell colSpan={2} />
+                                    </TableRow>
+                                </TableFooter>
+                            )}
                         </Table>
+                    </div>
+
+                    {payments.length > 0 && (
+                        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t bg-muted/20 px-3 py-1.5 text-xs">
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground">
+                                <span>
+                                    Payments Shown: <strong className="font-mono text-foreground">{totalPaymentsShown}</strong>
+                                </span>
+                                <span>
+                                    Active Payments: <strong className="font-mono text-foreground">{activePaymentsCount}</strong>
+                                </span>
+                                {totals.deletedCount > 0 && (
+                                    <span>
+                                        Deleted: <strong className="font-mono text-foreground">{totals.deletedCount}</strong>
+                                    </span>
+                                )}
+                                <span>
+                                    Active Settled: <strong className="font-mono text-foreground">₹{fmtMoney(totalSettled)}</strong>
+                                </span>
+                            </div>
+                            <div className="font-semibold">
+                                Active Received:{' '}
+                                <span className="font-mono text-sm font-bold text-primary">₹{fmtMoney(totalReceived)}</span>
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2">
+                        <div className="flex items-center gap-3 text-xs text-muted-foreground font-medium">
+                            <span>
+                                Showing{' '}
+                                <strong>{payments.length === 0 ? 0 : (safePage - 1) * rowsPerPage + 1}</strong>
+                                {' '}–{' '}
+                                <strong>{Math.min(safePage * rowsPerPage, payments.length)}</strong>
+                                {' '}of{' '}
+                                <strong>{payments.length}</strong> entries
+                            </span>
+                            <div className="h-4 w-[1px] bg-border" />
+                            <div className="flex items-center gap-2">
+                                <span>Show</span>
+                                <Select value={String(rowsPerPage)} onValueChange={(val) => setRowsPerPage(Number(val))}>
+                                    <SelectTrigger size="sm" className="w-16 bg-background">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="10">10</SelectItem>
+                                        <SelectItem value="25">25</SelectItem>
+                                        <SelectItem value="50">50</SelectItem>
+                                        <SelectItem value="100">100</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                                <span>rows</span>
+                            </div>
+                        </div>
+                        <div className="flex gap-1.5">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={safePage === 1}
+                                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                                className="h-7 px-2 text-xs"
+                            >
+                                Previous
+                            </Button>
+                            <div className="hidden gap-1 sm:flex">
+                                {pageNumbers.map((page) => (
+                                    <Button
+                                        key={page}
+                                        variant={page === safePage ? 'default' : 'outline'}
+                                        size="sm"
+                                        onClick={() => setCurrentPage(page)}
+                                        className={`h-7 w-7 p-0 text-xs transition-colors ${
+                                            page === safePage ? '' : 'hover:border-primary hover:text-primary'
+                                        }`}
+                                    >
+                                        {page}
+                                    </Button>
+                                ))}
+                            </div>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={safePage >= totalPages}
+                                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                                className="h-7 px-2 text-xs hover:border-primary hover:text-primary"
+                            >
+                                Next
+                            </Button>
+                        </div>
                     </div>
                 </CardContent>
             </Card>

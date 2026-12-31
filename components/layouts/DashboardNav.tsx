@@ -53,11 +53,9 @@ export default function DashboardNav() {
     const router = useRouter();
     const [user, setUser] = useState<User | null>(null);
     const [currentTime, setCurrentTime] = useState<string>('');
-    const [mounted, setMounted] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
     useEffect(() => {
-        setMounted(true);
         const updateTime = () => {
             const now = new Date();
             setCurrentTime(now.toLocaleTimeString('en-US', { hour12: true, hour: '2-digit', minute: '2-digit', second: '2-digit' }));
@@ -125,7 +123,14 @@ export default function DashboardNav() {
                         { title: 'CNS Query', href: '/dashboard/query/cns' },
                         { title: 'Challan Query', href: '/dashboard/query/challan' },
                         { title: 'Bill Query', href: '/dashboard/query/bill' },
+                    ]
+                },
+                {
+                    title: 'CBS Queries',
+                    items: [
                         { title: 'Party Query', href: '/dashboard/query/party' },
+                        { title: 'Money Receipt Query', href: '/dashboard/cbs/entry/receipts?query=1' },
+                        { title: 'On-account Entry Query', href: '/dashboard/cbs/entry/on-account?query=1' },
                         { title: 'Truck Query', href: '/dashboard/query/truck' },
                     ]
                 }
@@ -149,15 +154,17 @@ export default function DashboardNav() {
                 {
                     title: 'CBS',
                     items: [
-                        { title: 'CBS Entry', href: '/dashboard/cbs/entry' },
-                        { title: 'CBS Posting', href: '/dashboard/cbs' },
+                        { title: 'Money Receipt Entry', href: '/dashboard/cbs/entry/receipts/new' },
+                        { title: 'On Account Entry', href: '/dashboard/cbs/entry/on-account' },
+                        { title: 'Lorry Hire Entry', href: '/dashboard/lorry-hire' },
+                        { title: 'Voucher Entry', href: '/dashboard/cbs/entry/vouchers' },
+                        { title: 'CBS Entry', href: '/dashboard/cbs' },
                     ]
                 },
                 {
                     title: 'Expenses',
                     items: [
                         { title: 'Petty Cash', href: '#' },
-                        { title: 'Voucher Entry', href: '#' },
                         { title: 'Driver Settlements', href: '#' },
                     ]
                 }
@@ -249,8 +256,6 @@ export default function DashboardNav() {
                 })),
             };
         });
-
-    if (!mounted) return null;
 
     return (
         <div className="flex flex-col w-full z-50 sticky top-0 backdrop-blur-md bg-background/80 border-b">
