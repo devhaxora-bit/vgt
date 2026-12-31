@@ -123,18 +123,16 @@ function exportList(rows: Receipt[]) {
     URL.revokeObjectURL(a.href);
 }
 const receiptPath = (branch: string, create = false) =>
-    '/dashboard/cbs/entry/receipts' + (create ? '/new' : '') + '?branch=' + encodeURIComponent(branch);
+    '/dashboard/cbs/entry/receipts' +
+    (create ? '/new' : '') +
+    '?branch=' +
+    encodeURIComponent(branch) +
+    (create ? '' : '&query=1');
 
 export function MoneyReceipts({ page, ...props }: Props & { page: 'new' | 'list' }) {
     const router = useRouter();
     if (page === 'list') return <ReceiptList {...props} />;
     const list = receiptPath(props.branch);
-    if (!props.canEdit || !props.statement)
-        return (
-            <Button variant="outline" asChild>
-                <Link href={list}>Back to list</Link>
-            </Button>
-        );
     return <ReceiptForm {...props} record={null} close={() => router.replace(list)} />;
 }
 
@@ -367,6 +365,7 @@ export function voucherId() {
 function ReceiptForm({
     branch,
     statement,
+    canEdit,
     accounts,
     onAdded,
     record,
@@ -379,6 +378,7 @@ function ReceiptForm({
     const [reference, setReference] = useState(record?.bank_reference || '');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    const formDisabled = !record && (!canEdit || !statement || statement.status !== 'OPEN');
     const receiptStatement = record?.cbs_statements || statement;
     const party = lines[0];
     const bank = account && account !== 'CASH' ? account : null;
@@ -415,7 +415,7 @@ function ReceiptForm({
         }
     }
     async function save() {
-        if (record || busy || !statement || invalid || !received || paymentInvalid) return;
+        if (record || busy || formDisabled || !statement || invalid || !received || paymentInvalid) return;
         setBusy(true);
         setError('');
         try {
@@ -445,6 +445,12 @@ function ReceiptForm({
     const legend = 'px-1 text-xs font-semibold text-muted-foreground';
     const content = (
         <>
+            {formDisabled && (
+                <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    Open a CBS statement for this branch first to record a money receipt.
+                </div>
+            )}
+            <fieldset disabled={busy || formDisabled} className="min-w-0 space-y-3">
             <div className="grid gap-3 text-sm lg:grid-cols-[3fr_1fr]">
                 <div className="min-w-0 space-y-2">
                     <fieldset className={group}>
@@ -661,13 +667,14 @@ function ReceiptForm({
                     You entered more than the recorded due. Check for earlier payments before saving.
                 </p>
             )}
+            </fieldset>
             <div className="flex justify-end gap-2">
-                <Button variant="outline" disabled={busy} onClick={close}>
+                <Button type="button" variant="outline" disabled={busy} onClick={close}>
                     {record ? 'Close' : 'Back to list'}
                 </Button>
                 {!record && (
                     <Button
-                        disabled={paymentInvalid || busy || invalid || !received}
+                        disabled={formDisabled || paymentInvalid || busy || invalid || !received}
                         onClick={save}
                     >
                         {busy ? 'Please wait…' : 'Save receipt'}

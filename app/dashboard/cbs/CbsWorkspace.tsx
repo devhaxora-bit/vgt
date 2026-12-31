@@ -426,7 +426,42 @@ export default function CbsWorkspace({
                                 advance={() => {setPreset('account'); setEntryDialog(true);}}
                                 refresh={load} />
                         ) : voucherPage ? (
-                            statement ? <EntryDialog key={statement.id} inline preset="voucher" entries={data.entries} accounts={accounts} onAdded={onAdded} open onOpenChange={() => {}} statement={statement} entry={null} busy={busy || !canEdit} onSave={async (entry) => { await mutate({ action: 'save_voucher', entry }, 'Voucher posted to CBS'); }} /> : <p className="text-sm text-muted-foreground">Open a CBS statement for this branch to enter a voucher payment.</p>
+                            <div className="space-y-2">
+                                {!canEdit && (
+                                    <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                                        Open a CBS statement for this branch first to enter a voucher payment.
+                                    </div>
+                                )}
+                                <EntryDialog
+                                    key={statement?.id || branch}
+                                    inline
+                                    preset="voucher"
+                                    entries={canEdit ? data.entries : []}
+                                    accounts={accounts}
+                                    onAdded={onAdded}
+                                    open
+                                    onOpenChange={() => {}}
+                                    statement={canEdit && statement ? statement : {
+                                        id: '00000000-0000-0000-0000-000000000000',
+                                        branch_code: branch,
+                                        statement_date: today(),
+                                        sequence_no: 0,
+                                        status: 'OPEN',
+                                        opening_cash: 0,
+                                        opening_bank: 0,
+                                        bank_openings: null,
+                                        closing_cash: null,
+                                        closing_bank: null,
+                                        closed_at: null,
+                                    }}
+                                    entry={null}
+                                    busy={busy || !canEdit}
+                                    onSave={async (entry) => {
+                                        if (!canEdit) return;
+                                        await mutate({ action: 'save_voucher', entry }, 'Voucher posted to CBS');
+                                    }}
+                                />
+                            </div>
                         ) : receiptPage ? (
                             <MoneyReceipts
                                 key={branch}
@@ -1111,7 +1146,7 @@ function EntryDialog({
                     className="space-y-4"
                     onSubmit={(event) => {
                         event.preventDefault();
-                        if (!destination || (preset === 'account' && !form.doc_ref)) return;
+                        if (busy || !destination || (preset === 'account' && !form.doc_ref)) return;
                         void onSave({
                             ...form,
                             bank_account_id: form.channel === 'BANK' ? form.bank_account_id : null,
@@ -1119,6 +1154,7 @@ function EntryDialog({
                         });
                     }}
                 >
+                    <fieldset disabled={busy} className="space-y-4">
                     {preset === 'account' ? (
                         <div className="space-y-2">
                             <Label>Party</Label>
@@ -1463,6 +1499,7 @@ function EntryDialog({
                             {busy ? 'Saving…' : entry ? 'Save changes' : (submitLabel || 'Add to CBS')}
                         </Button>
                     </div>
+                    </fieldset>
                 </form>
     </>;
     if (inline) return <section className="space-y-3 rounded-md border bg-background p-3">{content}</section>;
