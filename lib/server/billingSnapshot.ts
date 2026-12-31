@@ -16,6 +16,7 @@ type SupabaseLike = Awaited<ReturnType<typeof createClient>>;
 
 type BillingSnapshotConsignment = {
     id: string;
+    updated_at?: string;
     cn_no: string;
     freight_included?: boolean | null;
     parent_cn_id?: string | null;
@@ -73,6 +74,7 @@ export interface BillingConsignmentSnapshotRow {
 }
 
 export interface PreparedBillingSnapshot {
+    consignmentVersions: Record<string, string>;
     normalizedCoveredCnNos: string[] | null;
     consignmentSnapshot: BillingConsignmentSnapshotRow[];
     cnTotalAmount: number;
@@ -306,12 +308,14 @@ export async function prepareBillingSnapshot(
         addedOtherChargesAmount,
         vehicleCancelItems,
         excludeBillingRecordId,
+        allowPartyOverride = false,
     }: {
         partyId: string;
         coveredCnNos: unknown;
         addedOtherChargesAmount: unknown;
         vehicleCancelItems?: unknown;
         excludeBillingRecordId?: string;
+        allowPartyOverride?: boolean;
     }
 ): Promise<{ data: PreparedBillingSnapshot | null; error: string | null }> {
     const normalizedCoveredCnNos = normalizeCoveredCnNos(coveredCnNos);
@@ -323,6 +327,7 @@ export async function prepareBillingSnapshot(
         const finalBillAmount = roundMoney(normalizedAddedOtherChargesAmount + vehicleCancelChargesTotal);
         return {
             data: {
+                consignmentVersions: {},
                 normalizedCoveredCnNos: null,
                 consignmentSnapshot: [],
                 cnTotalAmount: 0,
@@ -369,12 +374,13 @@ export async function prepareBillingSnapshot(
         };
     }
 
-    const { data: consignments, error } = await supabase
+    let consignmentQuery = supabase
         .from('consignments')
-        .select('id, cn_no, invoice_no, bkg_date, booking_branch, loading_point, dest_branch, delivery_point, actual_weight, charged_weight, load_unit, total_freight, basic_freight, freight_rate, unload_charges, retention_charges, extra_km_charges, mhc_charges, door_coll_charges, door_del_charges, traffic_challan_charges, other_charges, vehicle_no, freight_included, parent_cn_id')
-        .eq('billing_party_id', partyId)
+        .select('id, updated_at, cn_no, invoice_no, bkg_date, booking_branch, loading_point, dest_branch, delivery_point, actual_weight, charged_weight, load_unit, total_freight, basic_freight, freight_rate, unload_charges, retention_charges, extra_km_charges, mhc_charges, door_coll_charges, door_del_charges, traffic_challan_charges, other_charges, vehicle_no, freight_included, parent_cn_id')
         .eq('cancel_cn', false).is('deleted_at', null)
         .in('cn_no', normalizedCoveredCnNos);
+    if (!allowPartyOverride) consignmentQuery = consignmentQuery.eq('billing_party_id', partyId);
+    const { data: consignments, error } = await consignmentQuery;
 
     if (error) {
         return { data: null, error: error.message };
@@ -434,6 +440,7 @@ export async function prepareBillingSnapshot(
 
     return {
         data: {
+            consignmentVersions: Object.fromEntries((consignments || []).map(c => [c.cn_no, c.updated_at])),
             normalizedCoveredCnNos,
             consignmentSnapshot: rows,
             cnTotalAmount,

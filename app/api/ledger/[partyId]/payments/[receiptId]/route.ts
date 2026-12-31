@@ -1,3 +1,4 @@
+import { withBillCredits } from '@/lib/server/billCredits';
 import { NextRequest, NextResponse } from 'next/server';
 
 import {
@@ -103,7 +104,7 @@ export async function PATCH(
             return NextResponse.json({ error: 'One or more selected bills are invalid for this party' }, { status: 400 });
         }
 
-        if (billingRecords.some((record) => record.status !== 'ACTIVE')) {
+        if (billingRecords.some((record) => record.status !== 'ACTIVE' || Number(record.amount) <= 0)) {
             return NextResponse.json({ error: 'Payments can only be linked to active bills' }, { status: 400 });
         }
 
@@ -120,8 +121,9 @@ export async function PATCH(
 
             // Always exclude the receipt being edited so its own prior settlement does not block the save.
             const alreadySettledMap = buildSettledBillAmountMap(existingReceipts || [], receiptId);
+            const creditAware = await withBillCredits(supabase, billingRecords);
             const billAmountMap = new Map(
-                billingRecords.map((record) => [record.id, Number(record.amount || 0)])
+                creditAware.map((record) => [record.id, Number(record.amount || 0) - record.credited_amount])
             );
 
             const seenBillIds = new Set<string>();

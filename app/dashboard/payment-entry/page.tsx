@@ -21,6 +21,7 @@ import {
 import {
     Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
+import { TableLoader } from '@/components/ui/loader';
 import {
     fmtMoney,
     type BillingRecord,
@@ -284,11 +285,7 @@ export default function PaymentEntryPage() {
                             </TableHeader>
                             <TableBody>
                                 {loading && payments.length === 0 ? (
-                                    <TableRow>
-                                        <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
-                                            Loading payments…
-                                        </TableCell>
-                                    </TableRow>
+                                    <TableLoader colSpan={8} label="Loading payments…" />
                                 ) : payments.length === 0 ? (
                                     <TableRow>
                                         <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">

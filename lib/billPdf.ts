@@ -30,6 +30,8 @@ export type BillPdfPayload = {
     partyGstin: string | null;
     branchDisplay: string;
     billRefNo: string;
+    billTypeLabel?: string;
+    parentBillRefNo?: string;
     billRefFallback: string;
     billingDate: string;
     displayTotal: number;
@@ -242,6 +244,7 @@ const headerBandHtml = (logoUrl: string) => `
 `;
 
 const detailGridHtml = (payload: BillPdfPayload) => `
+    ${payload.billTypeLabel ? `<div style="padding:8px 0;font-weight:800;">${safe(payload.billTypeLabel)}${payload.parentBillRefNo ? ` · Against ${safe(payload.parentBillRefNo)}` : ''}</div>` : ''}
     <div class="detail-grid">
         <div class="party-block">
             <div class="party-line" style="color: #111;">${safe(payload.partyName)}</div>

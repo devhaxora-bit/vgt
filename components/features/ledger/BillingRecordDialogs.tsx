@@ -1,5 +1,7 @@
 'use client';
 
+import { SupplementaryBillDetails } from './SupplementaryBillDetails';
+import { notifyDocumentNumberChange } from '@/lib/documentNumberEvents';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Eye, Loader2, Pencil, Printer, Building2 } from 'lucide-react';
 
@@ -49,6 +51,15 @@ interface PartyInfo {
 }
 
 interface BillingRecord {
+    bill_type?: 'STANDARD' | 'SUPPLEMENTARY';
+    parent_billing_record_id?: string;
+    parent_bill_ref_no?: string;
+    parent_bill_snapshot?: Record<string, unknown>;
+    supplement_before?: Record<string, number>;
+    supplement_after?: Record<string, number>;
+    supplement_delta?: Record<string, number>;
+    credited_amount?: number;
+    credit_used_amount?: number;
     id: string;
     billing_date: string;
     billing_period_from?: string;
@@ -502,6 +513,17 @@ const buildLiveSnapshotRows = (record: BillingRecord, consignments: Consignment[
 };
 
 const buildBillDetailRows = (record: BillingRecord, consignments: Consignment[]) => {
+    if (record.bill_type === 'SUPPLEMENTARY') {
+        const d = record.supplement_delta || {};
+        return [{ cn_no: record.parent_bill_ref_no || '', bkg_date: record.billing_date, invoice_no: null,
+            vehicle_no: null, booking_branch: null, loading_station: null, delivery_station: null,
+            charge_wt: null, freight_rate: 0, freight: 0, unloading: Number(d.unloading || 0),
+            detention: Number(d.detention || 0), extra_km: Number(d.extra_km || 0), loading: Number(d.loading || 0),
+            door_collection: Number(d.door_collection || 0), door_delivery: Number(d.door_delivery || 0),
+            traffic_challan: Number(d.traffic_challan || 0),
+            other_charges: Number(d.other_charges || 0) + Number(d.added_other || 0) + Number(d.vehicle_cancel || 0),
+            total_amount: Number(record.amount) }];
+    }
     const snapshotRows = normalizeSnapshotRows(record.consignment_snapshot);
     // A saved bill must not change when its source CN is subsequently edited.
     if (snapshotRows.length > 0) return snapshotRows;
@@ -731,6 +753,7 @@ export function EditBillingDialog({
                 throw new Error(err.error || 'Failed to update billing record');
             }
 
+            notifyDocumentNumberChange();
             if (droppedInvalidCnNos.length > 0) {
                 toast.success(`Billing record updated. Removed invalid CN: ${droppedInvalidCnNos.join(', ')}`);
             } else {
@@ -1038,7 +1061,7 @@ export function BillingRecordViewDialog({
             rawAddressStateLine,
             party.pincode,
         );
-        const amountWords = numberToWords(displayTotal).replace(/^Rupees\s+/i, '').trim();
+        const amountWords = numberToWords(Math.abs(displayTotal)).replace(/^Rupees\s+/i, '').trim();
         const isDefaultNarration = !record.narration ||
             record.narration.trim() === 'Freight bill' ||
             record.narration.trim().startsWith('Freight bill ') ||
@@ -1107,6 +1130,8 @@ export function BillingRecordViewDialog({
             partyGstin: party.gstin || null,
             branchDisplay,
             billRefNo: record.bill_ref_no || '',
+            billTypeLabel: record.bill_type === 'SUPPLEMENTARY' ? (record.amount < 0 ? 'SUPPLEMENTARY CREDIT' : 'SUPPLEMENTARY BILL') : undefined,
+            parentBillRefNo: record.parent_bill_ref_no,
             billRefFallback: `VGT-${record.id.slice(0, 8).toUpperCase()}`,
             billingDate: fmtDotDate(record.billing_date),
             displayTotal,
@@ -1181,7 +1206,7 @@ export function BillingRecordViewDialog({
                         </Button>
                             </>
                         )}
-                        {isAdmin && record.status === 'ACTIVE' && (
+                        {isAdmin && record.status === 'ACTIVE' && record.bill_type !== 'SUPPLEMENTARY' && (
                             <Button
                                 className="gap-2 bg-white text-primary hover:bg-white/90"
                                 onClick={onEdit}
@@ -1192,6 +1217,7 @@ export function BillingRecordViewDialog({
                     </div>
                 </DialogHeader>
 
+                {record.bill_type === 'SUPPLEMENTARY' ? <div className="flex-1 overflow-y-auto"><SupplementaryBillDetails record={record} /></div> : (
                 <div className="flex-1 overflow-y-auto bg-slate-50/50 p-6 space-y-4">
 
                     <div className="grid md:grid-cols-2 gap-4">
@@ -1380,7 +1406,8 @@ export function BillingRecordViewDialog({
                             )}
                         </CardContent>
                     </Card>
-                </div>
+                </div>                )}
+
             </DialogContent>
         </Dialog>
     );

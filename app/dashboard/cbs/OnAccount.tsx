@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Trash2, Plus, Search, RotateCcw } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -33,11 +34,34 @@ type Voucher = {
     deductions: typeof empty;
     through: string;
 };
+type PendingEntry = {
+    id: string;
+    branch_code: string;
+    entry_kind: 'ADVANCE' | 'ADJUSTMENT';
+    entry_date: string;
+    summary: {
+        party_code?: string;
+        particulars?: string;
+        amount?: number;
+        channel?: string;
+        bank_name?: string;
+        bank_reference?: string;
+        kind?: string;
+        through?: string;
+        gross?: number;
+        net?: number;
+        doc_summary?: string;
+        remarks?: string;
+    };
+    created_at: string;
+};
 type Data = { advances: Advance[]; history: Voucher[]; user: string };
 type Props = {
     branch: string;
     statement: Statement | null;
     canEdit: boolean;
+    canPost: boolean;
+    pendingVersion?: number;
     list: boolean;
     add: () => void;
     advance: () => void;
@@ -50,6 +74,13 @@ const money = (n: number) => '₹' + formatMoney(n);
 const date = (s: string) => s.split('-').reverse().join('/');
 const refNo = (a: Advance) => 'ADV-' + a.id.slice(0, 8).toUpperCase();
 const initial = { from: '', to: '', party: '', kind: '', doc: '' };
+const todayIso = () =>
+    new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(new Date());
 
 async function request<T>(url: string, body?: unknown): Promise<T> {
     const response = await fetch(
@@ -93,23 +124,78 @@ function Choices({
 }
 
 export function OnAccount(props: Props) {
-    const { branch, list, canEdit, add, advance } = props;
+    const { branch, list, canEdit, canPost, pendingVersion = 0, add, advance, statement, refresh } = props;
     const [data, setData] = useState<Data>();
+    const [pending, setPending] = useState<PendingEntry[]>([]);
+    const [pendingBusyId, setPendingBusyId] = useState<string | null>(null);
     const [error, setError] = useState('');
     const [version, reset] = useState(0);
+
+    const loadAll = useCallbackOrDirect(branch);
+    function useCallbackOrDirect(br: string) {
+        return async (active = true) => {
+            const [mainRes, pendingRes] = await Promise.all([
+                request<Data>('adjustments?branch=' + encodeURIComponent(br)),
+                request<PendingEntry[]>('on-account/pending?branch=' + encodeURIComponent(br)).catch(() => [] as PendingEntry[]),
+            ]);
+            if (active) {
+                setData(mainRes);
+                setPending(pendingRes);
+            }
+        };
+    }
+
     useEffect(() => {
         let active = true;
-        request<Data>('adjustments?branch=' + encodeURIComponent(branch))
-            .then((d) => {
-                if (active) setData(d);
-            })
-            .catch((e) => {
-                if (active) setError(e.message);
-            });
+        loadAll(active).catch((e) => {
+            if (active) setError(e.message);
+        });
         return () => {
             active = false;
         };
-    }, [branch]);
+    }, [branch, pendingVersion]);
+
+    const postPendingToCbs = async (item: PendingEntry) => {
+        if (!canEdit || !statement || statement.status !== 'OPEN') {
+            toast.error('Open a CBS statement first to add this entry.');
+            return;
+        }
+        setPendingBusyId(item.id);
+        try {
+            const res = await fetch('/api/cbs/on-account/pending', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: item.id, statement_id: statement.id }),
+            });
+            const json = await res.json();
+            if (!res.ok) throw new Error(json.error || 'Could not add pending entry to CBS');
+            toast.success('Pending On Account entry added to CBS');
+            await loadAll(true);
+            await refresh();
+        } catch (e) {
+            toast.error(e instanceof Error ? e.message : 'Could not add pending entry to CBS');
+        } finally {
+            setPendingBusyId(null);
+        }
+    };
+
+    const deletePending = async (item: PendingEntry) => {
+        setPendingBusyId(item.id);
+        try {
+            const res = await fetch('/api/cbs/on-account/pending?id=' + encodeURIComponent(item.id), {
+                method: 'DELETE',
+            });
+            const json = await res.json();
+            if (!res.ok) throw new Error(json.error || 'Could not delete pending entry');
+            toast.success('Pending entry removed');
+            await loadAll(true);
+        } catch (e) {
+            toast.error(e instanceof Error ? e.message : 'Could not delete pending entry');
+        } finally {
+            setPendingBusyId(null);
+        }
+    };
+
     return (
         <section className="min-w-0 space-y-3 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -117,8 +203,12 @@ export function OnAccount(props: Props) {
                     {list ? 'On account adjustments' : 'Credit voucher · On account adjustment'}
                 </h1>
                 <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" disabled={!canPost} onClick={advance}>
+                        <Plus />
+                        Receive advance
+                    </Button>
                     {list ? (
-                        <Button size="sm" disabled={!canEdit} onClick={add}>
+                        <Button size="sm" disabled={!canPost} onClick={add}>
                             <Plus />
                             Add new adjustment
                         </Button>
@@ -134,11 +224,90 @@ export function OnAccount(props: Props) {
                     {error}
                 </p>
             )}
+            {pending.length > 0 && (
+                <div className="rounded-md border border-amber-300 bg-amber-50/50 p-3 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-xs font-semibold text-amber-900">
+                            Pending On Account Entries ({pending.length})
+                        </div>
+                        {!canEdit && (
+                            <span className="text-xs text-amber-800">
+                                Open a CBS statement to add these entries to CBS.
+                            </span>
+                        )}
+                    </div>
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>Kind</TableHead>
+                                <TableHead>Date</TableHead>
+                                <TableHead>Party / Details</TableHead>
+                                <TableHead>Reference</TableHead>
+                                <TableHead className="text-right">Amount</TableHead>
+                                <TableHead className="text-right">Actions</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {pending.map((item) => {
+                                const isAdv = item.entry_kind === 'ADVANCE';
+                                const amt = isAdv ? Number(item.summary?.amount || 0) : Number(item.summary?.net || 0);
+                                const details = isAdv
+                                    ? item.summary?.particulars || item.summary?.party_code || '—'
+                                    : `${item.summary?.party_code || '—'} · ${item.summary?.doc_summary || '—'}`;
+                                const ref = isAdv
+                                    ? `${item.summary?.channel || 'CASH'}${item.summary?.bank_reference ? ` · ${item.summary.bank_reference}` : ''}`
+                                    : `${item.summary?.through || 'MR'} · ${item.summary?.kind || ''}`;
+                                return (
+                                    <TableRow key={item.id}>
+                                        <TableCell>
+                                            <Badge variant="outline" className="text-[10px]">
+                                                {isAdv ? 'Advance' : 'Adjustment'}
+                                            </Badge>
+                                        </TableCell>
+                                        <TableCell>{date(item.entry_date)}</TableCell>
+                                        <TableCell className="max-w-[260px] truncate" title={details}>{details}</TableCell>
+                                        <TableCell className="max-w-[180px] truncate text-xs text-muted-foreground" title={ref}>{ref}</TableCell>
+                                        <TableCell className="text-right font-mono font-semibold">{money(amt)}</TableCell>
+                                        <TableCell className="text-right">
+                                            <div className="flex justify-end gap-1">
+                                                <Button
+                                                    size="sm"
+                                                    className="h-7 px-2 text-xs"
+                                                    disabled={!canEdit || pendingBusyId === item.id}
+                                                    onClick={() => void postPendingToCbs(item)}
+                                                >
+                                                    {pendingBusyId === item.id ? 'Adding…' : 'Add to CBS'}
+                                                </Button>
+                                                <Button
+                                                    size="icon"
+                                                    variant="ghost"
+                                                    className="h-7 w-7 text-destructive"
+                                                    disabled={pendingBusyId === item.id}
+                                                    aria-label="Delete pending entry"
+                                                    onClick={() => void deletePending(item)}
+                                                >
+                                                    <Trash2 className="h-3.5 w-3.5" />
+                                                </Button>
+                                            </div>
+                                        </TableCell>
+                                    </TableRow>
+                                );
+                            })}
+                        </TableBody>
+                    </Table>
+                </div>
+            )}
             {!data && !error && <p>Loading advances…</p>}
             {list ? (
                 <History rows={data?.history || []} />
             ) : (
-                <Form {...props} data={data} key={version} reset={() => reset(version + 1)} />
+                <Form
+                    {...props}
+                    data={data}
+                    key={version}
+                    reset={() => reset(version + 1)}
+                    onPendingSaved={() => loadAll(true)}
+                />
             )}
         </section>
     );
@@ -280,9 +449,11 @@ function Form({
     data,
     reset,
     canEdit,
+    canPost,
     showList,
     refresh,
-}: Props & { data?: Data; reset: () => void }) {
+    onPendingSaved,
+}: Props & { data?: Data; reset: () => void; onPendingSaved: () => Promise<void> }) {
     const [id] = useState(voucherId);
     const [party, setParty] = useState('');
     const [kind, setKind] = useState<Kind>('BILL');
@@ -295,11 +466,12 @@ function Form({
     const [remarks, setRemarks] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    const effectiveDate = canEdit && statement ? statement.statement_date : todayIso();
     const available = (data?.advances || [])
         .filter(
             (a) =>
                 a.doc_ref === party &&
-                a.entry_date <= (statement?.statement_date || '') &&
+                a.entry_date <= effectiveDate &&
                 (through === 'MR' || a.bank_reference),
         )
         .map((a) => ({
@@ -348,37 +520,71 @@ function Form({
         }
     }
     async function save() {
-        if (invalid || busy || !statement || !canEdit) return;
+        if (invalid || busy || (!canEdit && !canPost)) return;
         setBusy(true);
         setError('');
         try {
-            const result = await request<{ number: number }>('adjustments', {
-                id,
-                statement: statement.id,
-                advance,
-                party,
-                through,
-                kind,
-                lines: lines.map(({ id, ref, amount }) => ({ id, ref, amount })),
-                deductions,
-                remarks,
-            });
-            toast.success('CV-' + result.number + ' posted');
-            showList();
-            await refresh();
+            if (canEdit && statement) {
+                const result = await request<{ number: number }>('adjustments', {
+                    id,
+                    statement: statement.id,
+                    advance,
+                    party,
+                    through,
+                    kind,
+                    lines: lines.map(({ id, ref, amount }) => ({ id, ref, amount })),
+                    deductions,
+                    remarks,
+                });
+                toast.success('CV-' + result.number + ' posted');
+                showList();
+                await refresh();
+            } else {
+                await request('on-account/pending', {
+                    entry_kind: 'ADJUSTMENT',
+                    branch_code: branch,
+                    entry_date: effectiveDate,
+                    payload: {
+                        id,
+                        advance,
+                        party,
+                        through,
+                        kind,
+                        lines: lines.map(({ id, ref, amount }) => ({ id, ref, amount })),
+                        deductions,
+                        remarks,
+                    },
+                    summary: {
+                        party_code: party,
+                        kind,
+                        through,
+                        gross,
+                        net,
+                        doc_summary: lines.map((l) => l.ref).join(', '),
+                        remarks,
+                    },
+                });
+                toast.success('Adjustment saved as pending. Add it to CBS once CBS is open.');
+                await onPendingSaved();
+                showList();
+            }
         } catch (e) {
             setError((e as Error).message);
             setBusy(false);
         }
     }
     return (
-        <fieldset disabled={busy || !canEdit} className="min-w-0 space-y-3">
+        <fieldset disabled={busy || (!canEdit && !canPost)} className="min-w-0 space-y-3">
             <fieldset className={box}>
                 <legend className={legend}>Basic details</legend>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.2fr_2fr_2fr]">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1.2fr_2fr_2fr]">
+                    <Label className="block space-y-1">
+                        CBS branch
+                        <Input readOnly value={branch} />
+                    </Label>
                     <div className="space-y-1">
                         <Label>Adjustment date</Label>
-                        <DatePicker className="w-full" disabled value={statement?.statement_date} />
+                        <DatePicker className="w-full" disabled value={effectiveDate} />
                     </div>
                     <div className="min-w-0 space-y-1">
                         <Label>Party</Label>
@@ -624,8 +830,8 @@ function Form({
                 </Label>
             </div>
             <div className="flex flex-wrap justify-center gap-2">
-                <Button disabled={!canEdit || invalid || busy} onClick={save}>
-                    Save
+                <Button disabled={(!canEdit && !canPost) || invalid || busy} onClick={save}>
+                    {canEdit ? 'Save' : 'Save Pending'}
                 </Button>
                 <Button variant="outline" onClick={reset}>
                     <RotateCcw />

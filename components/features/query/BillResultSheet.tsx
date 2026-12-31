@@ -1,5 +1,6 @@
 'use client';
 
+import { SupplementaryBillDetails } from '@/components/features/ledger/SupplementaryBillDetails';
 import * as React from 'react';
 import { Printer, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -138,6 +139,11 @@ export function BillResultSheet({ detail, reset }: { detail: QueryBillDetail | n
 
                 <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_240px]">
                     <div className="min-w-0 space-y-3">
+                        {record.bill_type === 'SUPPLEMENTARY' && <TrackPanel title="Supplementary charges"><SupplementaryBillDetails record={{
+                            amount, parent_bill_ref_no: str(record.parent_bill_ref_no),
+                            supplement_before: record.supplement_before as Record<string, number>, supplement_after: record.supplement_after as Record<string, number>,
+                            supplement_delta: record.supplement_delta as Record<string, number>, credited_amount: toNum(record.credited_amount), credit_used_amount: toNum(record.credit_used_amount),
+                        }} /></TrackPanel>}
                         <TrackPanel title="Bill Summary">
                             <SummaryTable
                                 minWidth={800}
@@ -157,7 +163,7 @@ export function BillResultSheet({ detail, reset }: { detail: QueryBillDetail | n
                                 <PartyLine label="Phone" value={str(party?.phone)} />
                                 <PartyLine label="Home Branch" value={upper(party?.branch_name) || upper(party?.branch_code)} />
                                 <PartyLine label="Address" value={upper(party?.address)} />
-                                <PartyLine label="Amount In Words" value={hasRecord ? numberToWords(amount) : undefined} />
+                                <PartyLine label="Amount In Words" value={hasRecord ? (amount < 0 ? 'Credit: ' : '') + numberToWords(Math.abs(amount)) : undefined} />
                             </div>
                         </TrackPanel>
 

@@ -41,6 +41,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
+import { TableLoader } from '@/components/ui/loader';
 
 interface LedgerParty {
     party_id: string;
@@ -521,7 +522,7 @@ export default function LedgerPage() {
                             </TableHeader>
                             <TableBody>
                                 {isLoading ? (
-                                    <TableRow><TableCell colSpan={10} className="h-32 text-center text-muted-foreground">Loading ledger data...</TableCell></TableRow>
+                                    <TableLoader colSpan={10} label="Loading ledger data…" />
                                 ) : filtered.length === 0 ? (
                                     <TableRow>
                                         <TableCell colSpan={10} className="h-32 text-center">

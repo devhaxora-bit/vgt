@@ -58,6 +58,15 @@ export interface BillingExtraChargeItem {
 }
 
 export interface BillingRecord {
+    bill_type?: 'STANDARD' | 'SUPPLEMENTARY';
+    parent_billing_record_id?: string;
+    parent_bill_ref_no?: string;
+    parent_bill_snapshot?: Record<string, unknown>;
+    supplement_before?: Record<string, number>;
+    supplement_after?: Record<string, number>;
+    supplement_delta?: Record<string, number>;
+    credited_amount?: number;
+    credit_used_amount?: number;
     id: string;
     billing_date: string;
     billing_period_from?: string;

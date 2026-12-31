@@ -28,10 +28,12 @@ import {
     Table,
     TableBody,
     TableCell,
+    TableFooter,
     TableHead,
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
+import { TableLoader } from '@/components/ui/loader';
 
 import { roundMoney, formatMoney } from '@/lib/money';
 import { downloadOutstandingPdf } from '@/lib/outstandingPdf';
@@ -64,7 +66,7 @@ const fmtDateInput = (dateStr: string) => {
 
 const billMatchesStatus = (bill: OutstandingBill, status: PayStatusFilter) => {
     if (status === 'all') return true;
-    if (status === 'unpaid') return bill.pay_status === 'due' || bill.pay_status === 'partial';
+    if (status === 'unpaid') return bill.pay_status === 'due' || bill.pay_status === 'partial' || bill.amount < 0;
     return bill.pay_status === status;
 };
 
@@ -72,6 +74,7 @@ const filterPartyByStatus = (
     party: OutstandingPartyRow,
     status: PayStatusFilter,
 ): OutstandingPartyRow | null => {
+    if (status === 'all') return party;
     const bills = party.bills.filter((bill) => billMatchesStatus(bill, status));
     if (bills.length === 0) return null;
     return {
@@ -107,10 +110,25 @@ export default function OutstandingPage() {
     const [searchTerm, setSearchTerm] = useState('');
     const [payStatusFilter, setPayStatusFilter] = useState<PayStatusFilter>('unpaid');
     const [selectedPartyId, setSelectedPartyId] = useState<string | null>(null);
+    const [listPage, setListPage] = useState(1);
+    const [listRowsPerPage, setListRowsPerPage] = useState(25);
+    const [detailPage, setDetailPage] = useState(1);
+    const [detailRowsPerPage, setDetailRowsPerPage] = useState(25);
     const [branchOptions, setBranchOptions] = useState<{ value: string; label: string }[]>([]);
     const [fetchError, setFetchError] = useState<string | null>(null);
 
     const printFrameRef = useRef<HTMLIFrameElement | null>(null);
+
+    // Sync selected party with URL ?party= so browser Back/Forward returns to the list
+    useEffect(() => {
+        const readPartyFromUrl = () => {
+            const party = new URLSearchParams(window.location.search).get('party');
+            setSelectedPartyId(party || null);
+        };
+        readPartyFromUrl();
+        window.addEventListener('popstate', readPartyFromUrl);
+        return () => window.removeEventListener('popstate', readPartyFromUrl);
+    }, []);
 
     // Load branch list
     useEffect(() => {
@@ -170,8 +188,17 @@ export default function OutstandingPage() {
     }, [branchFilter, dateFrom, dateTo, loadAllParties]);
 
     // Changing branch returns to the party list.
+    const prevBranchRef = useRef<string | null>(null);
     useEffect(() => {
-        setSelectedPartyId(null);
+        if (prevBranchRef.current !== null && prevBranchRef.current !== branchFilter) {
+            setSelectedPartyId(null);
+            const url = new URL(window.location.href);
+            if (url.searchParams.has('party')) {
+                url.searchParams.delete('party');
+                window.history.replaceState({}, '', url.toString());
+            }
+        }
+        prevBranchRef.current = branchFilter;
     }, [branchFilter]);
 
     const filteredParties = useMemo(() => {
@@ -187,13 +214,18 @@ export default function OutstandingPage() {
             .filter((p): p is OutstandingPartyRow => p !== null);
     }, [allParties, searchTerm, payStatusFilter]);
 
-    // If status filter removes the selected party, return to the list.
+    // If status filter removes the selected party after data loads, return to the list.
     useEffect(() => {
-        if (!selectedPartyId) return;
+        if (!allPartiesLoaded || !selectedPartyId) return;
         if (!filteredParties.some((p) => p.party_id === selectedPartyId)) {
             setSelectedPartyId(null);
+            const url = new URL(window.location.href);
+            if (url.searchParams.has('party')) {
+                url.searchParams.delete('party');
+                window.history.replaceState({}, '', url.toString());
+            }
         }
-    }, [filteredParties, selectedPartyId]);
+    }, [allPartiesLoaded, filteredParties, selectedPartyId]);
 
     const displayedData = useMemo(() => {
         if (!selectedPartyId) return [];
@@ -233,11 +265,10 @@ export default function OutstandingPage() {
     );
 
     const selectParty = (partyId: string) => {
+        const url = new URL(window.location.href);
+        url.searchParams.set('party', partyId);
+        window.history.pushState({ partyId }, '', url.toString());
         setSelectedPartyId(partyId);
-    };
-
-    const clearSelectedParty = () => {
-        setSelectedPartyId(null);
     };
 
     const resetFilters = () => {
@@ -247,7 +278,45 @@ export default function OutstandingPage() {
         setDateFrom('');
         setDateTo('');
         setSelectedPartyId(null);
+        const url = new URL(window.location.href);
+        if (url.searchParams.has('party')) {
+            url.searchParams.delete('party');
+            window.history.replaceState({}, '', url.toString());
+        }
     };
+
+    useEffect(() => {
+        setListPage(1);
+    }, [filteredParties, listRowsPerPage]);
+
+    useEffect(() => {
+        setDetailPage(1);
+    }, [selectedPartyId, payStatusFilter, dateFrom, dateTo, detailRowsPerPage]);
+
+    const getPageNumbers = (current: number, total: number) => {
+        const pages: number[] = [];
+        const maxVisible = 5;
+        let start = Math.max(1, current - Math.floor(maxVisible / 2));
+        const end = Math.min(total, start + maxVisible - 1);
+        if (end - start + 1 < maxVisible) start = Math.max(1, end - maxVisible + 1);
+        for (let i = start; i <= end; i++) pages.push(i);
+        return pages;
+    };
+
+    const listTotalPages = Math.max(1, Math.ceil(filteredParties.length / listRowsPerPage));
+    const safeListPage = Math.min(listPage, listTotalPages);
+    const pagedParties = useMemo(
+        () => filteredParties.slice((safeListPage - 1) * listRowsPerPage, safeListPage * listRowsPerPage),
+        [filteredParties, safeListPage, listRowsPerPage],
+    );
+
+    const detailBills = useMemo(() => displayedData[0]?.bills || [], [displayedData]);
+    const detailTotalPages = Math.max(1, Math.ceil(detailBills.length / detailRowsPerPage));
+    const safeDetailPage = Math.min(detailPage, detailTotalPages);
+    const pagedDetailBills = useMemo(
+        () => detailBills.slice((safeDetailPage - 1) * detailRowsPerPage, safeDetailPage * detailRowsPerPage),
+        [detailBills, safeDetailPage, detailRowsPerPage],
+    );
 
     const branchNameByCode = useMemo(
         () =>
@@ -409,7 +478,7 @@ export default function OutstandingPage() {
           };
 
     return (
-        <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden p-[5px] animate-fadeIn">
+        <div className="space-y-2 p-2 md:px-4 animate-fadeIn">
             {/* Compact title + actions */}
             <div className="flex shrink-0 items-center justify-between gap-2">
                 <h1 className="flex min-w-0 items-center gap-1.5 text-sm font-bold tracking-tight">
@@ -464,14 +533,6 @@ export default function OutstandingPage() {
                 <div className="flex shrink-0 flex-col gap-1">
                     {/* Line 1: party details + date filters only */}
                     <div className="flex flex-wrap items-center gap-1.5">
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={clearSelectedParty}
-                                className="h-7 gap-1 px-1.5 text-[11px] text-muted-foreground"
-                            >
-                                <X className="h-3 w-3" /> Back
-                            </Button>
                             <div className="min-w-0 flex-1">
                                 <p className="truncate text-xl font-bold leading-tight text-primary md:text-2xl">{displayedData[0].party_name}</p>
                                 <div className="mt-0.5 flex flex-wrap items-center gap-1">
@@ -669,14 +730,14 @@ export default function OutstandingPage() {
             )}
 
             {showingPartyDetail ? (
-                <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                    <Card className="flex min-h-0 flex-1 flex-col overflow-hidden border shadow-sm">
-                        <CardContent className="flex min-h-0 flex-1 flex-col overflow-hidden p-0">
-                            <div className="min-h-0 flex-1 overflow-auto">
+                <Card className="gap-0 overflow-hidden rounded-md border py-0 shadow-sm">
+                    <CardContent className="p-0">
+                        <div className="overflow-x-auto">
                             <Table>
                                 <TableHeader>
                                     <TableRow className="bg-muted/40 hover:bg-muted/40">
-                                        <TableHead className="w-8"></TableHead>
+                                        <TableHead className="font-semibold">CNS No.</TableHead>
+                                        <TableHead className="font-semibold">CNS Date</TableHead>
                                         <TableHead className="font-semibold">Bill No.</TableHead>
                                         <TableHead className="font-semibold">Bill Date</TableHead>
                                         <TableHead className="font-semibold">Status</TableHead>
@@ -686,61 +747,143 @@ export default function OutstandingPage() {
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {displayedData.map((party) => (
-                                        <React.Fragment key={party.party_id}>
-                                            {party.bills.map((bill, idx) => (
-                                                <TableRow
-                                                    key={bill.id}
-                                                    className={idx % 2 === 0 ? 'bg-background' : 'bg-[var(--table-row-even)]'}
-                                                >
-                                                    <TableCell className="w-8"></TableCell>
-                                                    <TableCell>
-                                                        <span className="font-medium text-xs font-mono">
-                                                            {bill.bill_ref_no || '—'}
-                                                        </span>
-                                                    </TableCell>
-                                                    <TableCell className="text-xs text-muted-foreground">
-                                                        {fmtDate(bill.billing_date)}
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        {payStatusBadge(bill.pay_status)}
-                                                    </TableCell>
-                                                    <TableCell className="text-right tabular-nums text-xs">
-                                                        ₹{fmt(bill.amount)}
-                                                    </TableCell>
-                                                    <TableCell className="text-right tabular-nums text-xs text-muted-foreground">
-                                                        ₹{fmt(bill.paid_amount)}
-                                                    </TableCell>
-                                                    <TableCell className={`text-right tabular-nums text-xs font-semibold ${bill.outstanding > 0.005 ? 'text-destructive' : 'text-emerald-700'}`}>
-                                                        ₹{fmt(bill.outstanding)}
-                                                    </TableCell>
-                                                </TableRow>
-                                            ))}
-                                            {Array.from({
-                                                length: Math.max(0, 16 - party.bills.length),
-                                            }).map((_, idx) => (
-                                                <TableRow key={`pad-${party.party_id}-${idx}`} className="h-8 border-0 hover:bg-transparent">
-                                                    <TableCell colSpan={7} className="h-8 border-0 p-0">&nbsp;</TableCell>
-                                                </TableRow>
-                                            ))}
-                                        </React.Fragment>
-                                    ))}
+                                    {pagedDetailBills.map((bill, idx) => {
+                                        const cns = bill.covered_cns || [];
+                                        const cnsNoLabel = cns.map((c) => c.cn_no).filter(Boolean).join(', ') || '—';
+                                        const cnsDates = Array.from(
+                                            new Set(
+                                                cns
+                                                    .map((c) => (c.bkg_date ? fmtDate(c.bkg_date) : null))
+                                                    .filter((d): d is string => Boolean(d))
+                                            )
+                                        );
+                                        const cnsDateLabel = cnsDates.join(', ') || '—';
+                                        return (
+                                            <TableRow
+                                                key={bill.id}
+                                                className={idx % 2 === 0 ? 'bg-background' : 'bg-[var(--table-row-even)]'}
+                                            >
+                                                <TableCell className="max-w-[220px] truncate font-mono text-xs text-foreground" title={cnsNoLabel}>
+                                                    {cnsNoLabel}
+                                                </TableCell>
+                                                <TableCell className="max-w-[160px] truncate text-xs text-muted-foreground" title={cnsDateLabel}>
+                                                    {cnsDateLabel}
+                                                </TableCell>
+                                                <TableCell>
+                                                    <span className="font-medium text-xs font-mono">
+                                                        {bill.bill_ref_no || '—'}
+                                                    </span>
+                                                </TableCell>
+                                                <TableCell className="text-xs text-muted-foreground">
+                                                    {fmtDate(bill.billing_date)}
+                                                </TableCell>
+                                                <TableCell>
+                                                    {bill.amount < 0 ? <Badge className="h-5 px-1.5 text-[10px]">Credit</Badge> : payStatusBadge(bill.pay_status)}
+                                                </TableCell>
+                                                <TableCell className="text-right tabular-nums text-xs">
+                                                    ₹{fmt(bill.amount)}
+                                                </TableCell>
+                                                <TableCell className="text-right tabular-nums text-xs text-muted-foreground">
+                                                    ₹{fmt(bill.paid_amount)}
+                                                </TableCell>
+                                                <TableCell className={`text-right tabular-nums text-xs font-semibold ${bill.outstanding > 0.005 ? 'text-destructive' : 'text-emerald-700'}`}>
+                                                    ₹{fmt(bill.outstanding)}
+                                                </TableCell>
+                                            </TableRow>
+                                        );
+                                    })}
                                 </TableBody>
+                                {detailBills.length > 0 && (
+                                    <TableFooter>
+                                        <TableRow className="bg-muted/60 font-bold hover:bg-muted/60">
+                                            <TableCell colSpan={5} className="py-2 text-xs uppercase tracking-wide">
+                                                Grand Total ({detailBills.length} bill{detailBills.length !== 1 ? 's' : ''})
+                                            </TableCell>
+                                            <TableCell className="py-2 text-right font-mono text-xs tabular-nums">
+                                                ₹{fmt(grandTotals.billed)}
+                                            </TableCell>
+                                            <TableCell className="py-2 text-right font-mono text-xs tabular-nums text-muted-foreground">
+                                                ₹{fmt(grandTotals.paid)}
+                                            </TableCell>
+                                            <TableCell className="py-2 text-right font-mono text-xs tabular-nums text-destructive">
+                                                ₹{fmt(grandTotals.outstanding)}
+                                            </TableCell>
+                                        </TableRow>
+                                    </TableFooter>
+                                )}
                             </Table>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2">
+                            <div className="flex items-center gap-3 text-xs text-muted-foreground font-medium">
+                                <span>
+                                    Showing{' '}
+                                    <strong>{detailBills.length === 0 ? 0 : (safeDetailPage - 1) * detailRowsPerPage + 1}</strong>
+                                    {' '}–{' '}
+                                    <strong>{Math.min(safeDetailPage * detailRowsPerPage, detailBills.length)}</strong>
+                                    {' '}of{' '}
+                                    <strong>{detailBills.length}</strong> bills
+                                </span>
+                                <div className="h-4 w-[1px] bg-border" />
+                                <div className="flex items-center gap-2">
+                                    <span>Show</span>
+                                    <Select value={String(detailRowsPerPage)} onValueChange={(val) => setDetailRowsPerPage(Number(val))}>
+                                        <SelectTrigger size="sm" className="w-16 bg-background">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="10">10</SelectItem>
+                                            <SelectItem value="25">25</SelectItem>
+                                            <SelectItem value="50">50</SelectItem>
+                                            <SelectItem value="100">100</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                    <span>rows</span>
+                                </div>
                             </div>
-                            <div className="shrink-0 flex items-center gap-4 border-t-2 bg-muted px-3 py-2.5 text-sm font-bold">
-                                <span className="min-w-0 flex-1 uppercase tracking-wide">Grand Total</span>
-                                <span className="w-36 text-right tabular-nums">₹{fmt(grandTotals.billed)}</span>
-                                <span className="w-36 text-right tabular-nums text-muted-foreground">₹{fmt(grandTotals.paid)}</span>
-                                <span className="w-36 text-right tabular-nums text-destructive">₹{fmt(grandTotals.outstanding)}</span>
+                            <div className="flex gap-1.5">
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={safeDetailPage === 1}
+                                    onClick={() => setDetailPage((p) => Math.max(1, p - 1))}
+                                    className="h-7 px-2 text-xs"
+                                >
+                                    Previous
+                                </Button>
+                                <div className="hidden gap-1 sm:flex">
+                                    {getPageNumbers(safeDetailPage, detailTotalPages).map((page) => (
+                                        <Button
+                                            key={page}
+                                            variant={page === safeDetailPage ? 'default' : 'outline'}
+                                            size="sm"
+                                            onClick={() => setDetailPage(page)}
+                                            className={`h-7 w-7 p-0 text-xs transition-colors ${
+                                                page === safeDetailPage
+                                                    ? ''
+                                                    : 'hover:border-primary hover:text-primary'
+                                            }`}
+                                        >
+                                            {page}
+                                        </Button>
+                                    ))}
+                                </div>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={safeDetailPage >= detailTotalPages}
+                                    onClick={() => setDetailPage((p) => Math.min(detailTotalPages, p + 1))}
+                                    className="h-7 px-2 text-xs hover:border-primary hover:text-primary"
+                                >
+                                    Next
+                                </Button>
                             </div>
-                        </CardContent>
-                    </Card>
-                </div>
+                        </div>
+                    </CardContent>
+                </Card>
             ) : (
-                <Card className="flex min-h-0 flex-1 flex-col overflow-hidden border shadow-sm">
-                    <CardContent className="flex min-h-0 flex-1 flex-col overflow-hidden p-0">
-                        <div className="min-h-0 flex-1 overflow-auto">
+                <Card className="gap-0 overflow-hidden rounded-md border py-0 shadow-sm">
+                    <CardContent className="p-0">
+                        <div className="overflow-x-auto">
                             <Table>
                                 <TableHeader className="bg-muted/40 border-b">
                                     <TableRow>
@@ -756,14 +899,7 @@ export default function OutstandingPage() {
                                 </TableHeader>
                                 <TableBody>
                                     {allPartiesLoading ? (
-                                        <TableRow>
-                                            <TableCell colSpan={8} className="h-24 text-center text-muted-foreground">
-                                                <div className="flex items-center justify-center gap-2 text-xs">
-                                                    <Loader2 className="h-4 w-4 animate-spin" />
-                                                    Loading outstanding parties…
-                                                </div>
-                                            </TableCell>
-                                        </TableRow>
+                                        <TableLoader colSpan={8} label="Loading outstanding parties…" />
                                     ) : fetchError ? (
                                         <TableRow>
                                             <TableCell colSpan={8} className="h-24 text-center">
@@ -776,7 +912,7 @@ export default function OutstandingPage() {
                                                 </div>
                                             </TableCell>
                                         </TableRow>
-                                    ) : filteredParties.length === 0 ? (
+                                    ) : pagedParties.length === 0 ? (
                                         <TableRow>
                                             <TableCell colSpan={8} className="h-24 text-center">
                                                 <div className="flex flex-col items-center gap-2 opacity-40">
@@ -792,7 +928,7 @@ export default function OutstandingPage() {
                                             </TableCell>
                                         </TableRow>
                                     ) : (
-                                        filteredParties.map((party) => (
+                                        pagedParties.map((party) => (
                                             <TableRow
                                                 key={party.party_id}
                                                 className="transition-colors border-b last:border-0 group cursor-pointer"
@@ -837,20 +973,87 @@ export default function OutstandingPage() {
                                         ))
                                     )}
                                 </TableBody>
+                                {filteredParties.length > 0 && !allPartiesLoading && (
+                                    <TableFooter>
+                                        <TableRow className="bg-muted/60 font-bold hover:bg-muted/60">
+                                            <TableCell colSpan={3} className="py-2 text-xs uppercase tracking-wide">
+                                                Grand Total · {filteredParties.length} parties · {PAY_STATUS_LABELS[payStatusFilter]}
+                                            </TableCell>
+                                            <TableCell className="py-2 text-right font-mono text-xs tabular-nums">{listTotals.bills}</TableCell>
+                                            <TableCell className="py-2 text-right font-mono text-xs tabular-nums">₹{fmt(listTotals.billed)}</TableCell>
+                                            <TableCell className="py-2 text-right font-mono text-xs tabular-nums text-indigo-700">₹{fmt(listTotals.paid)}</TableCell>
+                                            <TableCell className="py-2 text-right font-mono text-xs tabular-nums text-destructive">₹{fmt(listTotals.outstanding)}</TableCell>
+                                            <TableCell />
+                                        </TableRow>
+                                    </TableFooter>
+                                )}
                             </Table>
                         </div>
-                        {filteredParties.length > 0 && !allPartiesLoading && (
-                            <div className="shrink-0 flex items-center gap-4 border-t-2 bg-muted px-3 py-2.5 text-sm font-bold">
-                                <span className="min-w-0 flex-1 uppercase tracking-wide">
-                                    Grand Total · {filteredParties.length} parties · {PAY_STATUS_LABELS[payStatusFilter]}
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2">
+                            <div className="flex items-center gap-3 text-xs text-muted-foreground font-medium">
+                                <span>
+                                    Showing{' '}
+                                    <strong>{filteredParties.length === 0 ? 0 : (safeListPage - 1) * listRowsPerPage + 1}</strong>
+                                    {' '}–{' '}
+                                    <strong>{Math.min(safeListPage * listRowsPerPage, filteredParties.length)}</strong>
+                                    {' '}of{' '}
+                                    <strong>{filteredParties.length}</strong> parties
                                 </span>
-                                <span className="w-20 text-right tabular-nums">{listTotals.bills}</span>
-                                <span className="w-36 text-right tabular-nums">₹{fmt(listTotals.billed)}</span>
-                                <span className="w-36 text-right tabular-nums text-indigo-700">₹{fmt(listTotals.paid)}</span>
-                                <span className="w-36 text-right tabular-nums text-destructive">₹{fmt(listTotals.outstanding)}</span>
-                                <span className="w-16" />
+                                <div className="h-4 w-[1px] bg-border" />
+                                <div className="flex items-center gap-2">
+                                    <span>Show</span>
+                                    <Select value={String(listRowsPerPage)} onValueChange={(val) => setListRowsPerPage(Number(val))}>
+                                        <SelectTrigger size="sm" className="w-16 bg-background">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="10">10</SelectItem>
+                                            <SelectItem value="25">25</SelectItem>
+                                            <SelectItem value="50">50</SelectItem>
+                                            <SelectItem value="100">100</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                    <span>rows</span>
+                                </div>
                             </div>
-                        )}
+                            <div className="flex gap-1.5">
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={safeListPage === 1}
+                                    onClick={() => setListPage((p) => Math.max(1, p - 1))}
+                                    className="h-7 px-2 text-xs"
+                                >
+                                    Previous
+                                </Button>
+                                <div className="hidden gap-1 sm:flex">
+                                    {getPageNumbers(safeListPage, listTotalPages).map((page) => (
+                                        <Button
+                                            key={page}
+                                            variant={page === safeListPage ? 'default' : 'outline'}
+                                            size="sm"
+                                            onClick={() => setListPage(page)}
+                                            className={`h-7 w-7 p-0 text-xs transition-colors ${
+                                                page === safeListPage
+                                                    ? ''
+                                                    : 'hover:border-primary hover:text-primary'
+                                            }`}
+                                        >
+                                            {page}
+                                        </Button>
+                                    ))}
+                                </div>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={safeListPage >= listTotalPages}
+                                    onClick={() => setListPage((p) => Math.min(listTotalPages, p + 1))}
+                                    className="h-7 px-2 text-xs hover:border-primary hover:text-primary"
+                                >
+                                    Next
+                                </Button>
+                            </div>
+                        </div>
                     </CardContent>
                 </Card>
             )}

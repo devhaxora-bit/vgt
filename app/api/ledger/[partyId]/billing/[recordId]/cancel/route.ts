@@ -20,19 +20,17 @@ export async function POST(
     const body = await request.json();
     const { cancel_reason } = body;
 
-    if (!cancel_reason?.trim()) {
-        return NextResponse.json({ error: 'cancel_reason is required' }, { status: 400 });
-    }
-
     // Verify record belongs to correct party
     const { data: record } = await supabase
         .from('party_billing_records')
-        .select('id, status, branch_code')
+        .select('id, status, branch_code, bill_type')
         .eq('id', recordId)
         .eq('party_id', partyId)
         .single();
 
     if (!record) return NextResponse.json({ error: 'Billing record not found' }, { status: 404 });
+    const reason = record.bill_type === 'SUPPLEMENTARY' ? 'Supplementary bill cancelled' : cancel_reason?.trim();
+    if (!reason) return NextResponse.json({ error: 'cancel_reason is required' }, { status: 400 });
     const forbiddenRecord = auth.forbidIfForeignBranch(record.branch_code);
     if (forbiddenRecord) return forbiddenRecord;
     if (record.status === 'CANCELLED') return NextResponse.json({ error: 'Record is already cancelled' }, { status: 400 });
@@ -54,7 +52,7 @@ export async function POST(
         .from('party_billing_records')
         .update({
             status: 'CANCELLED',
-            cancel_reason: cancel_reason.trim(),
+            cancel_reason: reason,
             cancelled_at: new Date().toISOString(),
             cancelled_by: userId,
         })

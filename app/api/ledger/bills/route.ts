@@ -1,3 +1,4 @@
+import { withBillCredits } from '@/lib/server/billCredits';
 import { NextResponse } from 'next/server';
 
 import { compareBillsBySerialDesc } from '@/lib/ledgerUi';
@@ -20,6 +21,8 @@ export async function GET(request: Request) {
         .from('party_billing_records')
         .select(`
             id,
+            bill_type, parent_billing_record_id, parent_bill_ref_no,
+            parent_bill_snapshot, supplement_before, supplement_after, supplement_delta,
             party_id,
             billing_date,
             billing_period_from,
@@ -57,10 +60,15 @@ export async function GET(request: Request) {
         return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    const rows = (data || []).map((row) => {
+    const enriched = await withBillCredits(auth.supabase, data || []);
+    const rows = enriched.map((row) => {
         const party = Array.isArray(row.parties) ? row.parties[0] : row.parties;
         return {
             id: row.id,
+            bill_type: row.bill_type, parent_billing_record_id: row.parent_billing_record_id,
+            parent_bill_ref_no: row.parent_bill_ref_no, parent_bill_snapshot: row.parent_bill_snapshot,
+            supplement_before: row.supplement_before, supplement_after: row.supplement_after,
+            supplement_delta: row.supplement_delta, credited_amount: row.credited_amount, credit_used_amount: row.credit_used_amount,
             party_id: row.party_id,
             party_name: party?.name || '—',
             party_code: party?.code || '',

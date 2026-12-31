@@ -1,3 +1,4 @@
+import { withBillCredits } from '@/lib/server/billCredits';
 import { NextResponse } from 'next/server';
 import { roundMoney } from '@/lib/money';
 import { requireAuthz } from '@/lib/server/requireAuthz';
@@ -101,7 +102,7 @@ export async function GET(request: Request) {
 
         const [
             { data: account },
-            { data: billingRecords },
+            { data: rawBillingRecords },
             { data: paymentReceipts },
             { data: consignments },
         ] = await Promise.all([
@@ -112,7 +113,7 @@ export async function GET(request: Request) {
                 .maybeSingle(),
             supabase
                 .from('party_billing_records')
-                .select('id, bill_ref_no, billing_date, amount, status, covered_cn_nos, created_at, cn_total_amount, added_other_charges_amount, vehicle_cancel_charges_total')
+                .select('id, bill_type, parent_bill_ref_no, bill_ref_no, billing_date, amount, status, covered_cn_nos, created_at, cn_total_amount, added_other_charges_amount, vehicle_cancel_charges_total')
                 .eq('party_id', id)
                 .order('billing_date', { ascending: false })
                 .order('created_at', { ascending: false }),
@@ -131,6 +132,7 @@ export async function GET(request: Request) {
                 .limit(100),
         ]);
 
+        const billingRecords = await withBillCredits(supabase, rawBillingRecords || []);
         const activeBills = (billingRecords || []).filter((bill) => String(bill.status).toUpperCase() === 'ACTIVE');
         const activePayments = (paymentReceipts || []).filter((payment) => String(payment.status).toUpperCase() === 'ACTIVE');
         const settledMap = buildSettledBillAmountMap(paymentReceipts || []);
@@ -142,6 +144,7 @@ export async function GET(request: Request) {
         const totalBilled = roundMoney(activeBills.reduce((sum, bill) => sum + toNumber(bill.amount), 0));
         const totalExtraAmount = roundMoney(
             activeBills.reduce((sum, bill) => {
+                if (bill.bill_type === 'SUPPLEMENTARY') return sum + toNumber(bill.amount);
                 const explicit =
                     toNumber(bill.added_other_charges_amount)
                     + toNumber(bill.vehicle_cancel_charges_total);
@@ -161,12 +164,13 @@ export async function GET(request: Request) {
                 : 0;
             return {
                 id: bill.id,
+                bill_type: bill.bill_type, parent_bill_ref_no: bill.parent_bill_ref_no,
                 bill_ref_no: bill.bill_ref_no,
                 billing_date: bill.billing_date,
                 amount,
                 paid_amount: paidAmount,
                 balance_amount: String(bill.status).toUpperCase() === 'ACTIVE'
-                    ? roundMoney(Math.max(amount - paidAmount, 0))
+                    ? amount < 0 ? roundMoney(amount + bill.credit_used_amount) : roundMoney(Math.max(amount - paidAmount - bill.credited_amount, 0))
                     : 0,
                 status: bill.status,
                 covered_count: Array.isArray(bill.covered_cn_nos) ? bill.covered_cn_nos.length : 0,

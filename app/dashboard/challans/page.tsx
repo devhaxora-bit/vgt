@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
+import { TableLoader } from '@/components/ui/loader';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { ChallanDetailsDialog } from '@/components/features/challans/ChallanDetailsDialog';
@@ -321,13 +322,7 @@ export default function ChallanListPage() {
                     </TableHeader>
                     <TableBody>
                         {loading ? (
-                            <TableRow>
-                                <TableCell colSpan={13} className="h-24 text-center">
-                                    <div className="flex items-center justify-center gap-2 text-muted-foreground">
-                                        Loading...
-                                    </div>
-                                </TableCell>
-                            </TableRow>
+                            <TableLoader colSpan={13} label="Loading challans…" />
                         ) : sortedChallans.length > 0 ? (
                             sortedChallans.map((challan) => (
                                 <TableRow key={challan.id}>
