@@ -1,187 +1,120 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
-import { ArrowLeft, FileText, Loader2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
-
 import { PartyAutocomplete } from '@/components/PartyAutocomplete';
 import { AddBillingDialog } from '@/components/features/ledger/AddBillingDialog';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { PageLoader } from '@/components/ui/loader';
 import type { Party } from '@/lib/types/party.types';
-import { type LedgerConsignment } from '@/lib/ledgerUi';
+import type { LedgerConsignment } from '@/lib/ledgerUi';
 import { normalizeCnKey } from '@/lib/utils/cnKey';
+
+type BillableCn = LedgerConsignment & { billing_party_id: string | null; billing_party?: string };
 
 export default function CreateBillPage() {
     const router = useRouter();
     const [selectedParty, setSelectedParty] = useState<Party | null>(null);
     const [partyInput, setPartyInput] = useState('');
-    const [loadingParty, setLoadingParty] = useState(false);
-    const [consignments, setConsignments] = useState<LedgerConsignment[]>([]);
+    const [consignments, setConsignments] = useState<BillableCn[]>([]);
+    const [parties, setParties] = useState<Party[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+    const [covered, setCovered] = useState<string[]>([]);
     const [relatedChallanNos, setRelatedChallanNos] = useState<string[]>([]);
-    const [coveredCnNosWatch, setCoveredCnNosWatch] = useState<string[]>([]);
-    const [ledgerError, setLedgerError] = useState<string | null>(null);
+    const manualParty = useRef(false);
+    const partyName = useRef('');
 
-    const loadPartyLedger = useCallback(async (partyId: string) => {
-        setLoadingParty(true);
-        setLedgerError(null);
-        try {
-            const res = await fetch(`/api/ledger/${partyId}`);
-            const json = await res.json();
-            if (!res.ok) throw new Error(json.error || 'Failed to load party ledger');
-            if (!json.account) {
-                setLedgerError('This party has no ledger account yet. Open Party Ledger Book once to create it, then return here.');
-                setConsignments([]);
-                return;
+    useEffect(() => {
+        const controller = new AbortController();
+        void (async () => {
+            try {
+                const res = await fetch('/api/ledger/billable-cns', { cache: 'no-store', signal: controller.signal });
+                const json = await res.json();
+                if (!res.ok) throw new Error(json.error || 'Failed to load unbilled CNs');
+                if (controller.signal.aborted) return;
+                setConsignments(json.consignments);
+                setParties(json.parties);
+            } catch (e) {
+                if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Failed to load CNs');
+            } finally {
+                if (!controller.signal.aborted) setLoading(false);
             }
-
-            if (Array.isArray(json.billable_consignments)) {
-                setConsignments(json.billable_consignments);
-                setRelatedChallanNos([]);
-                setCoveredCnNosWatch([]);
-                return;
-            }
-
-            // Compatibility fallback for an older API response.
-            const allBilling: { status?: string; covered_cn_nos?: string[] }[] =
-                Array.isArray(json.all_billing_records) ? json.all_billing_records
-                    : Array.isArray(json.billing_records) ? json.billing_records
-                        : [];
-            const billedCnNos = new Set<string>();
-            allBilling.forEach((record) => {
-                if (record.status !== 'ACTIVE') return;
-                (record.covered_cn_nos || []).forEach((cn) => {
-                    const normalized = normalizeCnKey(cn);
-                    if (normalized) billedCnNos.add(normalized);
-                });
-            });
-            const allCns: LedgerConsignment[] =
-                Array.isArray(json.all_consignments) && json.all_consignments.length > 0
-                    ? json.all_consignments
-                    : Array.isArray(json.consignments) ? json.consignments : [];
-            setConsignments(
-                allCns.filter((cn) => !billedCnNos.has(normalizeCnKey(cn.cn_no))),
-            );
-            setRelatedChallanNos([]);
-            setCoveredCnNosWatch([]);
-        } catch (err) {
-            setLedgerError(err instanceof Error ? err.message : 'Failed to load party');
-            setConsignments([]);
-        } finally {
-            setLoadingParty(false);
-        }
+        })();
+        return () => controller.abort();
     }, []);
 
-    const handlePartySelect = (party: Party | null) => {
-        if (!party || party.id === 'new') {
-            setSelectedParty(null);
-            setConsignments([]);
-            setRelatedChallanNos([]);
-            setCoveredCnNosWatch([]);
-            setLedgerError(party?.id === 'new' ? 'Select an existing party to generate a bill.' : null);
-            return;
-        }
+    const selectedCns = consignments.filter(c => covered.some(n => normalizeCnKey(n) === normalizeCnKey(c.cn_no)));
+    const sourcePartyIds = new Set(selectedCns.map(c => c.billing_party_id));
+    const mixedParties = sourcePartyIds.size > 1;
+    const overriding = selectedCns.some(c => c.billing_party_id !== selectedParty?.id);
+
+    const selectCns = (numbers: string[]) => {
+        setCovered(numbers);
+        if (manualParty.current) return;
+        const rows = consignments.filter(c => numbers.some(n => normalizeCnKey(n) === normalizeCnKey(c.cn_no)));
+        const ids = new Set(rows.map(c => c.billing_party_id));
+        const party = ids.size === 1 ? parties.find(p => p.id === rows[0]?.billing_party_id) || null : null;
+        partyName.current = party?.name || '';
         setSelectedParty(party);
-        setPartyInput(party.name);
-        void loadPartyLedger(party.id);
+        setPartyInput(party?.name || '');
     };
 
     useEffect(() => {
-        let cancelled = false;
-        const loadRelated = async () => {
-            if (!selectedParty || coveredCnNosWatch.length === 0) {
-                if (!cancelled) setRelatedChallanNos([]);
-                return;
-            }
+        setRelatedChallanNos([]);
+        if (!covered.length) return;
+        const controller = new AbortController();
+        void (async () => {
             try {
-                const res = await fetch(`/api/challans/by-cns?cns=${encodeURIComponent(coveredCnNosWatch.join(','))}`);
+                const res = await fetch(`/api/challans/by-cns?cns=${encodeURIComponent(covered.join(','))}`, { signal: controller.signal });
                 if (!res.ok) return;
                 const json = await res.json();
-                const nos = (json.data || []).map((row: { challan_no: string }) => row.challan_no).filter(Boolean);
-                if (!cancelled) setRelatedChallanNos(Array.from(new Set(nos)));
-            } catch {
-                if (!cancelled) setRelatedChallanNos([]);
-            }
-        };
-        void loadRelated();
-        return () => { cancelled = true; };
-    }, [selectedParty, coveredCnNosWatch]);
+                if (!controller.signal.aborted) setRelatedChallanNos(Array.from(new Set<string>(
+                    (json.data || []).map((row: { challan_no: string }) => row.challan_no).filter(Boolean))));
+            } catch { /* Informational links only. */ }
+        })();
+        return () => controller.abort();
+    }, [covered]);
 
-    const partyLabel = useMemo(() => {
-        if (!selectedParty) return '';
-        return selectedParty.code ? `${selectedParty.name} (${selectedParty.code})` : selectedParty.name;
-    }, [selectedParty]);
-
+    const details = selectedParty ? [
+        ['Party code', selectedParty.code],
+        ['Address', [selectedParty.address, selectedParty.city, selectedParty.state, selectedParty.pincode].filter(Boolean).join(', ')],
+        ['GST number', selectedParty.gstin], ['Phone', selectedParty.phone],
+        ['Email', selectedParty.email], ['Branch', selectedParty.branch_code],
+    ] : [];
     const partyField = (
-        <div className="space-y-2">
-            <PartyAutocomplete
-                value={partyInput}
-                placeholder="Search party by name or code…"
+        <div className="space-y-3">
+            <PartyAutocomplete value={partyInput} allowCreate={false} placeholder="Billing party — filled from selected CNs"
                 onValueChange={(value) => {
                     setPartyInput(value);
-                    if (!value.trim()) {
-                        setSelectedParty(null);
-                        setConsignments([]);
-                        setLedgerError(null);
-                    }
+                    if (value !== partyName.current) { setSelectedParty(null); manualParty.current = true; }
                 }}
-                onSelect={handlePartySelect}
-            />
-            {selectedParty && (
-                <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                    <Badge variant="secondary">{selectedParty.code || 'No code'}</Badge>
-                    <span>{selectedParty.name}</span>
-                    {selectedParty.gstin ? <span>GSTIN: {selectedParty.gstin}</span> : null}
-                </div>
-            )}
-            {loadingParty && (
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Loader2 className="h-4 w-4 animate-spin" /> Loading party billing data…
-                </div>
-            )}
-            {ledgerError && (
-                <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                    {ledgerError}
-                </div>
-            )}
+                onSelect={(party) => {
+                    manualParty.current = true;
+                    partyName.current = party?.name || '';
+                    setSelectedParty(party?.id === 'new' ? null : party);
+                    setPartyInput(party?.name || '');
+                }} />
+            {selectedParty && <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-md border bg-muted/10 p-3 text-sm">
+                {details.map(([label, value]) => <React.Fragment key={label}><dt className="text-muted-foreground">{label}</dt><dd className="min-w-0 break-words">{value || '—'}</dd></React.Fragment>)}
+            </dl>}
+            {mixedParties && !selectedParty && <p className="text-sm text-amber-800">These CNs have different billing parties. Select the party that should receive this bill.</p>}
+            {selectedParty && overriding && <p className="text-sm text-amber-800">Saving will move the selected CNs to {selectedParty.name}&apos;s billing ledger and create this bill there.</p>}
+            {manualParty.current && <Button type="button" variant="outline" size="sm" onClick={() => { manualParty.current = false; selectCns(covered); }}>Use party from CNs</Button>}
         </div>
     );
 
     return (
-        <div className="space-y-6 p-4 md:p-6">
-            <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-                        <FileText className="h-6 w-6 text-primary" /> Create Bill
-                    </h1>
-                    <p className="text-sm text-muted-foreground">
-                        Fill the bill form — pick the party inside, cover CNs, and save.
-                    </p>
-                </div>
-                <Button variant="outline" size="sm" asChild>
-                    <Link href="/dashboard/invoicing">
-                        <ArrowLeft className="h-4 w-4 mr-1" /> Back to Bill Entry
-                    </Link>
-                </Button>
+        <div className="min-h-full bg-muted/30">
+            <div className="mx-auto max-w-[1920px] space-y-2 p-2 md:px-4">
+                {loading ? <PageLoader label="Loading unbilled CNs…" />
+                    : error ? <div role="alert" className="rounded-md border bg-card p-4 text-destructive">{error}</div>
+                    : <AddBillingDialog open cnFirst variant="inline" partyId={selectedParty?.id || ''}
+                        partyLabel={selectedParty?.name} consignments={consignments} relatedChallanNos={relatedChallanNos}
+                        onCoveredCnNosChange={selectCns} partyField={partyField} onClose={() => undefined}
+                        onSuccess={() => { toast.success('Bill created'); router.push('/dashboard/invoicing'); }} />}
             </div>
-
-            <AddBillingDialog
-                open
-                variant="inline"
-                partyId={selectedParty?.id || ''}
-                partyLabel={partyLabel || undefined}
-                consignments={ledgerError ? [] : consignments}
-                relatedChallanNos={relatedChallanNos}
-                onCoveredCnNosChange={setCoveredCnNosWatch}
-                partyField={partyField}
-                onClose={() => undefined}
-                onSuccess={() => {
-                    toast.success('Bill created');
-                    router.push('/dashboard/invoicing');
-                }}
-            />
         </div>
     );
 }

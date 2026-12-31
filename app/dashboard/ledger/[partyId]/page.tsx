@@ -17,6 +17,7 @@ import {
     Loader2, Eye, Pencil, History
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { PageLoader } from '@/components/ui/loader';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -96,6 +97,15 @@ interface BillingExtraChargeItem {
 }
 
 interface BillingRecord {
+    bill_type?: 'STANDARD' | 'SUPPLEMENTARY';
+    parent_billing_record_id?: string;
+    parent_bill_ref_no?: string;
+    parent_bill_snapshot?: Record<string, unknown>;
+    supplement_before?: Record<string, number>;
+    supplement_after?: Record<string, number>;
+    supplement_delta?: Record<string, number>;
+    credited_amount?: number;
+    credit_used_amount?: number;
     id: string; billing_date: string; billing_period_from?: string;
     billing_period_to?: string; amount: number; bill_ref_no?: string;
     narration: string; covered_cn_nos?: string[]; status: string;
@@ -431,13 +441,13 @@ function LedgerReportDownloadDialog({
 // ─── CancelDialog ─────────────────────────────────────────────────────────────
 
 function CancelDialog({
-    open, onClose, title, onConfirm,
-}: { open: boolean; onClose: () => void; title: string; onConfirm: (reason: string) => Promise<void> }) {
+    open, onClose, title, onConfirm, requireReason = true,
+}: { open: boolean; onClose: () => void; title: string; onConfirm: (reason: string) => Promise<void>; requireReason?: boolean }) {
     const [reason, setReason] = useState('');
     const [loading, setLoading] = useState(false);
 
     const handle = async () => {
-        if (!reason.trim()) { toast.error('Reason is required'); return; }
+        if (requireReason && !reason.trim()) { toast.error('Reason is required'); return; }
         setLoading(true);
         await onConfirm(reason.trim());
         setLoading(false);
@@ -454,13 +464,13 @@ function CancelDialog({
                     </DialogTitle>
                 </DialogHeader>
                 <div className="space-y-4 mt-2">
-                    <div className="space-y-1.5">
+                    {requireReason && <div className="space-y-1.5">
                         <Label className="text-xs font-bold uppercase text-muted-foreground">Reason *</Label>
                         <Input placeholder="Enter reason..." value={reason} onChange={e => setReason(e.target.value)} className="h-9" />
-                    </div>
+                    </div>}
                     <div className="flex justify-end gap-2">
                         <Button variant="outline" onClick={onClose} disabled={loading}>Back</Button>
-                        <Button variant="destructive" onClick={handle} disabled={loading || !reason.trim()} className="gap-2">
+                        <Button variant="destructive" onClick={handle} disabled={loading || (requireReason && !reason.trim())} className="gap-2">
                             {loading && <Loader2 className="h-4 w-4 animate-spin" />}
                             Confirm
                         </Button>
@@ -1179,11 +1189,7 @@ export default function PartyLedgerPage({ params }: { params: Promise<{ partyId:
     }, [reportPayload]);
 
     if (isLoading && !party) {
-        return (
-            <div className="flex items-center justify-center h-64">
-                <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            </div>
-        );
+        return <PageLoader label="Loading party ledger…" className="min-h-64" />;
     }
 
     if (!party) {
@@ -1638,6 +1644,7 @@ export default function PartyLedgerPage({ params }: { params: Promise<{ partyId:
                                     <TableHeader className="bg-muted/30">
                                         <TableRow>
                                             <TableHead className="font-bold">Bill Ref</TableHead>
+                                            <TableHead className="font-bold">Bill Type</TableHead>
                                             <TableHead className="font-bold">Date</TableHead>
                                             <TableHead className="font-bold">Period</TableHead>
                                             <TableHead className="font-bold">Narration</TableHead>
@@ -1652,18 +1659,19 @@ export default function PartyLedgerPage({ params }: { params: Promise<{ partyId:
                                     <TableBody>
                                         {filteredBillingRecords.length === 0 ? (
                                             <TableRow>
-                                                <TableCell colSpan={10} className="h-24 text-center text-muted-foreground text-sm">
+                                                <TableCell colSpan={11} className="h-24 text-center text-muted-foreground text-sm">
                                                     No billing records found
                                                 </TableCell>
                                             </TableRow>
                                         ) : (
                                             filteredBillingRecords.map(b => {
                                                 const paidAmount = parseMoney(billingSettledAmountMap.get(b.id));
-                                                const balanceAmount = roundMoney(Math.max(parseMoney(b.amount) - paidAmount, 0));
+                                                const balanceAmount = parseMoney(b.amount) < 0 ? roundMoney(parseMoney(b.amount) + Number(b.credit_used_amount || 0)) : roundMoney(Math.max(parseMoney(b.amount) - paidAmount - Number(b.credited_amount || 0), 0));
 
                                                 return (
                                                 <TableRow key={b.id} className="transition-colors border-b last:border-0">
                                                     <TableCell className="font-mono text-xs text-primary font-bold">{b.bill_ref_no || '—'}</TableCell>
+                                                    <TableCell className="text-xs">{b.bill_type === 'SUPPLEMENTARY' ? <>Supplementary {b.amount < 0 ? 'credit' : ''}<div className="text-muted-foreground">Against {b.parent_bill_ref_no}</div></> : 'Main Bill'}</TableCell>
                                                     <TableCell className="text-xs">{fmtDate(b.billing_date)}</TableCell>
                                                     <TableCell className="text-xs text-muted-foreground">
                                                         {b.billing_period_from ? `${fmtDate(b.billing_period_from)} – ${fmtDate(b.billing_period_to)}` : '—'}
@@ -1679,7 +1687,7 @@ export default function PartyLedgerPage({ params }: { params: Promise<{ partyId:
                                                         ₹{fmt(b.amount)}
                                                     </TableCell>
                                                     <TableCell className="text-right text-xs font-bold text-indigo-700 font-mono">
-                                                        ₹{fmt(paidAmount)}
+                                                        ₹{fmt(paidAmount)}{Number(b.credited_amount || 0) > 0 && <div className="text-[10px] text-muted-foreground">Credit applied ₹{fmt(Number(b.credited_amount))}</div>}
                                                     </TableCell>
                                                     <TableCell className="text-right text-xs font-bold text-red-700 font-mono">
                                                         ₹{fmt(balanceAmount)}
@@ -2108,6 +2116,7 @@ export default function PartyLedgerPage({ params }: { params: Promise<{ partyId:
                     open={true}
                     onClose={() => setCancelTarget(null)}
                     title={cancelTarget.type === 'billing' ? 'Cancel Billing Record' : 'Soft Delete Payment'}
+                    requireReason={cancelTarget.type !== 'billing' || data.all_billing_records.find(b => b.id === cancelTarget.id)?.bill_type !== 'SUPPLEMENTARY'}
                     onConfirm={cancelTarget.type === 'billing' ? handleCancelBilling : handleReversePayment}
                 />
             )}

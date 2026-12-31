@@ -1,6 +1,7 @@
 'use client';
 
 import { useDocumentNumber } from '@/hooks/useDocumentNumber';
+import { notifyDocumentNumberChange } from '@/lib/documentNumberEvents';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Banknote, FileText, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -124,6 +125,16 @@ export function CreateChallanBillDialog({
     });
     const [saving, setSaving] = useState(false);
 
+    useEffect(() => {
+        if (!open) return;
+        setForm({
+            billing_date: new Date().toISOString().split('T')[0],
+            amount: '',
+            narration: '',
+            covered_challan_nos: [],
+        });
+    }, [open, brokerId]);
+
     const selectedTotal = useMemo(
         () => roundMoney(
             challans
@@ -176,6 +187,7 @@ export function CreateChallanBillDialog({
                 throw new Error(err.error || 'Failed to create billing record');
             }
             const saved = await res.json();
+            notifyDocumentNumberChange();
             toast.success(`Bill ${saved.bill_ref_no} created`);
             onSuccess();
             onClose();

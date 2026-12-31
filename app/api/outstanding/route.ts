@@ -1,3 +1,4 @@
+import { withBillCredits } from '@/lib/server/billCredits';
 import { NextResponse } from 'next/server';
 import { roundMoney } from '@/lib/money';
 import { requireAuthz } from '@/lib/server/requireAuthz';
@@ -10,8 +11,14 @@ type BillingRecord = {
     bill_ref_no: string | null;
     billing_date: string | null;
     amount: number | string | null;
+    credited_amount?: number;
+    credit_used_amount?: number;
+    bill_type?: string;
+    parent_bill_ref_no?: string;
     status: string;
     branch_code: string | null;
+    covered_cn_nos?: string[] | null;
+    consignment_snapshot?: Array<{ cn_no?: string | null; bkg_date?: string | null }> | null;
     parties: {
         id: string;
         name: string;
@@ -41,8 +48,12 @@ export type OutstandingBill = {
     id: string;
     bill_ref_no: string | null;
     billing_date: string | null;
+    covered_cns?: Array<{ cn_no: string; bkg_date: string | null }>;
     amount: number;
     paid_amount: number;
+    credit_amount?: number;
+    bill_type?: string;
+    parent_bill_ref_no?: string;
     outstanding: number;
     /** paid = fully settled, partial = some paid still due, due = nothing paid yet */
     pay_status: 'paid' | 'partial' | 'due';
@@ -110,7 +121,7 @@ const applyUnallocatedPaymentsFifo = (
 
         const apply = Math.min(bill.outstanding, remaining);
         const paidAmount = roundMoney(bill.paid_amount + apply);
-        const outstanding = roundMoney(Math.max(bill.amount - paidAmount, 0));
+        const outstanding = roundMoney(Math.max(bill.amount - paidAmount - Number(bill.credit_amount || 0), 0));
         remaining = roundMoney(remaining - apply);
 
         next[index] = {
@@ -147,7 +158,7 @@ export async function GET(request: Request) {
     // Step 1: Fetch active billing records with party info
     let billQuery = supabase
         .from('party_billing_records')
-        .select('id, party_id, bill_ref_no, billing_date, amount, status, branch_code, parties(id, name, code, branch_code, address, city, state, pincode, gstin)')
+        .select('id, bill_type, parent_bill_ref_no, party_id, bill_ref_no, billing_date, amount, status, branch_code, covered_cn_nos, consignment_snapshot, parties(id, name, code, branch_code, address, city, state, pincode, gstin)')
         .eq('status', 'ACTIVE')
         .order('billing_date', { ascending: false })
         .limit(10000);
@@ -169,7 +180,7 @@ export async function GET(request: Request) {
         return NextResponse.json({ error: billsError.message }, { status: 500 });
     }
 
-    const bills = (billsRaw || []) as unknown as BillingRecord[];
+    const bills = await withBillCredits(supabase, (billsRaw || []) as unknown as BillingRecord[]);
 
     // Apply party name / code search filter
     const filteredBills = search
@@ -186,6 +197,40 @@ export async function GET(request: Request) {
     }
 
     const partyIds = Array.from(new Set(filteredBills.map((b) => b.party_id)));
+
+    // Resolve CN booking dates from consignment_snapshot, falling back to consignments table for any missing dates
+    const missingCnNos = new Set<string>();
+    filteredBills.forEach((bill) => {
+        const snapshotDateByCn = new Map<string, string | null>();
+        (bill.consignment_snapshot || []).forEach((item) => {
+            const cn = String(item?.cn_no || '').trim();
+            if (cn) snapshotDateByCn.set(cn, item?.bkg_date || null);
+        });
+        const cnNos = Array.isArray(bill.covered_cn_nos) ? bill.covered_cn_nos : [];
+        cnNos.forEach((rawCn) => {
+            const cn = String(rawCn || '').trim();
+            if (cn && !snapshotDateByCn.get(cn)) {
+                missingCnNos.add(cn);
+            }
+        });
+    });
+
+    const fallbackCnDateMap = new Map<string, string | null>();
+    if (missingCnNos.size > 0) {
+        const cnList = Array.from(missingCnNos);
+        for (let i = 0; i < cnList.length; i += 500) {
+            const chunk = cnList.slice(i, i + 500);
+            const { data: cnRows } = await supabase
+                .from('consignments')
+                .select('cn_no, bkg_date')
+                .in('cn_no', chunk);
+            (cnRows || []).forEach((row: { cn_no: string; bkg_date: string | null }) => {
+                if (row.cn_no && !fallbackCnDateMap.has(row.cn_no)) {
+                    fallbackCnDateMap.set(row.cn_no, row.bkg_date || null);
+                }
+            });
+        }
+    }
 
     // Step 2: Fetch active payment receipts for these parties
     const { data: receiptsRaw, error: receiptsError } = await supabase
@@ -228,9 +273,11 @@ export async function GET(request: Request) {
         const relatedCount = Array.isArray(receipt.related_billing_record_ids)
             ? receipt.related_billing_record_ids.length
             : 0;
-        if (hasAllocations || relatedCount === 1) return;
+        const allocated = hasAllocations ? (receipt.bill_allocations || []).reduce((sum, a) => sum + Number(a.settled_amount || 0), 0)
+            : relatedCount === 1 ? toMoney(receipt.amount) : 0;
+        const remaining = Math.max(0, toMoney(receipt.amount) - allocated);
         const prev = unallocatedByParty.get(receipt.party_id) || 0;
-        unallocatedByParty.set(receipt.party_id, roundMoney(prev + toMoney(receipt.amount)));
+        unallocatedByParty.set(receipt.party_id, roundMoney(prev + remaining));
     });
 
     // Opening balances (included in party ledger outstanding)
@@ -266,8 +313,9 @@ export async function GET(request: Request) {
         if (!party) return;
 
         const billAmount = roundMoney(toMoney(bill.amount));
-        const paidAmount = roundMoney(Math.min(paidByBillId.get(bill.id) || 0, billAmount));
-        const outstanding = roundMoney(Math.max(billAmount - paidAmount, 0));
+        const paidAmount = billAmount < 0 ? 0 : roundMoney(Math.min(paidByBillId.get(bill.id) || 0, billAmount));
+        const outstanding = billAmount < 0 ? roundMoney(billAmount + Number(bill.credit_used_amount || 0))
+            : roundMoney(Math.max(billAmount - paidAmount - Number(bill.credited_amount || 0), 0));
         const payStatus: OutstandingBill['pay_status'] =
             outstanding <= 0 ? 'paid' : paidAmount > 0 ? 'partial' : 'due';
 
@@ -290,11 +338,27 @@ export async function GET(request: Request) {
             });
         }
 
+        const snapshotDateByCn = new Map<string, string | null>();
+        (bill.consignment_snapshot || []).forEach((item) => {
+            const cn = String(item?.cn_no || '').trim();
+            if (cn) snapshotDateByCn.set(cn, item?.bkg_date || null);
+        });
+        const coveredCnList = Array.isArray(bill.covered_cn_nos) && bill.covered_cn_nos.length > 0
+            ? bill.covered_cn_nos.map((cn) => String(cn || '').trim()).filter(Boolean)
+            : Array.from(snapshotDateByCn.keys());
+        const coveredCns = coveredCnList.map((cnNo) => ({
+            cn_no: cnNo,
+            bkg_date: snapshotDateByCn.get(cnNo) ?? fallbackCnDateMap.get(cnNo) ?? null,
+        }));
+
         const partyRow = partyMap.get(party.id)!;
         partyRow.bills.push({
             id: bill.id,
+            bill_type: bill.bill_type, parent_bill_ref_no: bill.parent_bill_ref_no,
+            credit_amount: bill.credited_amount || 0,
             bill_ref_no: bill.bill_ref_no,
             billing_date: bill.billing_date,
+            covered_cns: coveredCns,
             amount: billAmount,
             paid_amount: paidAmount,
             outstanding,
@@ -313,14 +377,11 @@ export async function GET(request: Request) {
             const totalBilled = roundMoney(
                 billsAfterUnallocated.reduce((sum, bill) => sum + bill.amount, 0),
             );
-            const totalPaid = roundMoney(
-                billsAfterUnallocated.reduce((sum, bill) => sum + bill.paid_amount, 0),
-            );
-            const billOutstanding = roundMoney(
-                billsAfterUnallocated.reduce((sum, bill) => sum + bill.outstanding, 0),
-            );
+            const totalPaid = roundMoney(receipts.filter(r => r.party_id === party.party_id)
+                .reduce((sum, r) => sum + Number(r.amount || 0), 0));
+
             // Match party ledger: opening + billed - paid (bill-wise after FIFO unallocated).
-            const totalOutstanding = roundMoney(Math.max(opening + billOutstanding, 0));
+            const totalOutstanding = roundMoney(opening + totalBilled - totalPaid);
 
             return {
                 ...party,

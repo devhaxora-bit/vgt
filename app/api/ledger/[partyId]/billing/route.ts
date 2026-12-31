@@ -68,6 +68,7 @@ export async function POST(
         coveredCnNos: covered_cn_nos,
         addedOtherChargesAmount: added_other_charges_amount,
         vehicleCancelItems: vehicle_cancel_items,
+        allowPartyOverride: body.cn_first === true,
     });
 
     if (snapshotError || !snapshotData) {
@@ -80,9 +81,7 @@ export async function POST(
 
     const normalizedNarration = narration?.trim() || (automatic ? null : `Freight bill ${normalizedBillRefNo}`);
 
-    const { data, error } = await supabase
-        .from('party_billing_records')
-        .insert({
+    const record = {
             party_ledger_account_id: account.id,
             party_id: partyId,
             billing_date,
@@ -101,11 +100,14 @@ export async function POST(
             extra_charge_items: [],
             branch_code: partyAccess.entity.branch_code,
             created_by: userId,
-        })
-        .select()
-        .single();
+        };
+    const { data, error } = body.cn_first === true
+        ? await supabase.rpc('create_cn_first_bill', { p_record: record, p_cn_versions: snapshotData.consignmentVersions })
+        : await supabase.from('party_billing_records').insert(record).select().single();
 
     if (error) {
+        if (error.code === 'P0409') return NextResponse.json({ error: error.message }, { status: 409 });
+        if (error.code === '42501') return NextResponse.json({ error: error.message }, { status: 403 });
         if (error.code === '23505' && /bill_ref_no|bill reference number/i.test(error.message)) {
             return NextResponse.json({ error: 'Bill reference number already exists' }, { status: 409 });
         }

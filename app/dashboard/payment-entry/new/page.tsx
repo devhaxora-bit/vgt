@@ -3,13 +3,14 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Banknote, Loader2 } from 'lucide-react';
+import { ArrowLeft, Banknote } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { PartyAutocomplete } from '@/components/PartyAutocomplete';
 import { AddPaymentDialog } from '@/components/features/ledger/AddPaymentDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { DataLoader } from '@/components/ui/loader';
 import type { Party } from '@/lib/types/party.types';
 import {
     type BillingRecord,
@@ -93,9 +94,7 @@ export default function CreatePaymentPage() {
                 </div>
             )}
             {loadingParty && (
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Loader2 className="h-4 w-4 animate-spin" /> Loading party payment data…
-                </div>
+                <DataLoader size="sm" inline label="Loading party payment data…" className="justify-start" />
             )}
             {ledgerError && (
                 <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">

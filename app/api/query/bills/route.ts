@@ -1,3 +1,4 @@
+import { withBillCredits } from '@/lib/server/billCredits';
 import { NextResponse } from 'next/server';
 import { requireAuthz } from '@/lib/server/requireAuthz';
 
@@ -84,7 +85,7 @@ export async function GET(request: Request) {
                 .select(CN_SELECT_FIELDS)
                 .in('cn_no', coveredCnNos);
             consignments = data ?? [];
-        } else if (record.party_id) {
+        } else if (record.party_id && record.bill_type !== 'SUPPLEMENTARY') {
             const { data } = await supabase
                 .from('consignments')
                 .select(CN_SELECT_FIELDS)
@@ -119,7 +120,8 @@ export async function GET(request: Request) {
             };
         });
 
-        return NextResponse.json({ record, party: party ?? null, consignments, party_summary: partySummary, payments });
+        const [creditAwareRecord] = await withBillCredits(supabase, [record]);
+        return NextResponse.json({ record: creditAwareRecord, party: party ?? null, consignments, party_summary: partySummary, payments });
     }
 
     if (q === undefined || q === null) {
@@ -148,7 +150,7 @@ export async function GET(request: Request) {
 
     let billsQuery = supabase
         .from('party_billing_records')
-        .select('id, bill_ref_no, billing_date, amount, status, party_id, covered_cn_nos, created_at, branch_code')
+        .select('id, bill_ref_no, billing_date, amount, status, party_id, covered_cn_nos, created_at, branch_code, bill_type, parent_bill_ref_no')
         .or(filters.join(','))
         .order('billing_date', { ascending: false })
         .order('created_at', { ascending: false })
@@ -177,6 +179,7 @@ export async function GET(request: Request) {
 
     const result = (bills ?? []).map((bill) => ({
         id: bill.id,
+        bill_type: bill.bill_type, parent_bill_ref_no: bill.parent_bill_ref_no,
         bill_ref_no: bill.bill_ref_no,
         billing_date: bill.billing_date,
         amount: toNumber(bill.amount),

@@ -155,9 +155,10 @@ export function AddPaymentDialog({
 
         billingRecords.forEach((bill) => {
             // New links: only active bills. Already-linked bills always stay visible for edit.
+            if (Number(bill.amount) <= 0) return;
             if (bill.status !== 'ACTIVE' && !linkedIds.has(bill.id)) return;
 
-            const settledAmount = settledBillAmountMap.get(bill.id) || 0;
+            const settledAmount = (settledBillAmountMap.get(bill.id) || 0) + Number(bill.credited_amount || 0);
             const remainingAmount = Math.max(roundMoney(parseMoney(bill.amount) - settledAmount), 0);
             if (remainingAmount <= 0.009 && !linkedIds.has(bill.id)) return;
 

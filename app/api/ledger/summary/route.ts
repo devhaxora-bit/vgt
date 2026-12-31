@@ -1,4 +1,3 @@
-import { createClient } from '@/utils/supabase/server';
 import { NextResponse } from 'next/server';
 
 import { roundMoney } from '@/lib/money';
@@ -33,11 +32,13 @@ const hasLedgerActivity = (row: {
 
 /** Bill extras = other charges + vehicle cancel (not CN freight). */
 const billExtraAmount = (record: {
+    bill_type?: string;
     added_other_charges_amount?: number | string | null;
     vehicle_cancel_charges_total?: number | string | null;
     amount?: number | string | null;
     cn_total_amount?: number | string | null;
 }) => {
+    if (record.bill_type === 'SUPPLEMENTARY') return toMoney(record.amount);
     const explicit =
         toMoney(record.added_other_charges_amount) + toMoney(record.vehicle_cancel_charges_total);
     if (explicit > 0) return explicit;
@@ -119,7 +120,7 @@ export async function GET(request: Request) {
         // Parties with billing records in range
         let billQuery = supabase
             .from('party_billing_records')
-            .select('party_id, amount, cn_total_amount, added_other_charges_amount, vehicle_cancel_charges_total')
+            .select('party_id, bill_type, amount, cn_total_amount, added_other_charges_amount, vehicle_cancel_charges_total')
             .eq('status', 'ACTIVE')
             .limit(10000);
         if (dateFrom) billQuery = billQuery.gte('billing_date', dateFrom);

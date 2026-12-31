@@ -1,3 +1,4 @@
+import { withBillCredits } from '@/lib/server/billCredits';
 import { NextRequest, NextResponse } from 'next/server';
 import { roundMoney } from '@/lib/money';
 import { requireAuthz } from '@/lib/server/requireAuthz';
@@ -11,6 +12,7 @@ type SummaryConsignment = {
 type SummaryBillingRecord = {
     amount: number | string | null;
     status: string;
+    bill_type?: string;
     cn_total_amount?: number | string | null;
     added_other_charges_amount?: number | string | null;
     vehicle_cancel_charges_total?: number | string | null;
@@ -161,12 +163,14 @@ export async function GET(
     });
 
     // 4. Billing records
-    const { data: allBillingRecords } = await supabase
+    const { data: rawBillingRecords } = await supabase
         .from('party_billing_records')
         .select('*')
         .eq('party_id', partyId)
         .order('billing_date', { ascending: false })
         .order('created_at', { ascending: false });
+
+    const allBillingRecords = await withBillCredits(supabase, rawBillingRecords || []);
 
     const billingRecords = (allBillingRecords || []).filter((record) => {
         if (record.status !== 'ACTIVE') return false;
@@ -289,6 +293,7 @@ export async function GET(
         allBills.reduce((sum, b) => sum + (parseFloat(String(b.amount || 0)) || 0), 0),
     );
     const totalExtraAmount = roundMoney(allBills.reduce((sum, b) => {
+        if (b.bill_type === 'SUPPLEMENTARY') return sum + Number(b.amount || 0);
         const explicit =
             (parseFloat(String(b.added_other_charges_amount || 0)) || 0)
             + (parseFloat(String(b.vehicle_cancel_charges_total || 0)) || 0);

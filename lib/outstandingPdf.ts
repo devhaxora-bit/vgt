@@ -61,10 +61,10 @@ const buildBillRows = (bills: OutstandingBill[]) =>
         .map(
             (bill) => `
     <tr class="bill-row">
-        <td class="bill-no-cell">${safe(bill.bill_ref_no || '—')}</td>
+        <td class="bill-no-cell">${safe(bill.bill_ref_no || '—')}${bill.bill_type === 'SUPPLEMENTARY' ? `<br/><small>Supplementary ${bill.amount < 0 ? 'credit' : 'bill'} · ${safe(bill.parent_bill_ref_no)}</small>` : ''}</td>
         <td class="center">${safe(fmtDate(bill.billing_date))}</td>
         <td class="center">${safe(
-            bill.pay_status === 'paid' ? 'Paid' : bill.pay_status === 'partial' ? 'Partial' : 'To be paid'
+            bill.amount < 0 ? 'Credit' : bill.pay_status === 'paid' ? 'Paid' : bill.pay_status === 'partial' ? 'Partial' : 'To be paid'
         )}</td>
         <td class="amount">${fmt(bill.amount)}</td>
         <td class="amount">${fmt(bill.paid_amount)}</td>

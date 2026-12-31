@@ -1,6 +1,7 @@
 'use client';
 
 import { useDocumentNumber } from '@/hooks/useDocumentNumber';
+import { notifyDocumentNumberChange } from '@/lib/documentNumberEvents';
 import React, { useState, useEffect, useRef, Suspense, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -738,6 +739,7 @@ function NewChallanPageContent() {
                 throw new Error(error.error || `Failed to ${isEditMode ? 'update' : 'save'} challan`);
             }
 
+            notifyDocumentNumberChange();
             toast.success(isEditMode ? 'Challan updated' : `Challan ${(await res.json()).challan_no} saved`);
             router.push('/dashboard/challans');
         } catch (error) {

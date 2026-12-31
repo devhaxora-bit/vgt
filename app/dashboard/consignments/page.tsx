@@ -49,6 +49,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
+import { TableLoader } from "@/components/ui/loader";
 import { format } from "date-fns";
 import { ConsignmentDetailsDialog } from '@/components/features/consignments/ConsignmentDetailsDialog';
 import {
@@ -805,11 +806,7 @@ export default function ConsignmentsPage() {
                             </TableHeader>
                             <TableBody>
                                 {isLoading ? (
-                                    <TableRow>
-                                        <TableCell colSpan={12} className="h-32 text-center text-muted-foreground">
-                                            Loading consignments...
-                                        </TableCell>
-                                    </TableRow>
+                                    <TableLoader colSpan={12} label="Loading consignments…" />
                                 ) : paginatedData.length > 0 ? (
                                     paginatedData.map((item) => (
                                         <TableRow key={item.id || item.cn_no} className="transition-colors border-b last:border-0 group">

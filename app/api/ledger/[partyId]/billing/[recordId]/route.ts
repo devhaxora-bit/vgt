@@ -35,7 +35,7 @@ export async function PATCH(
 
     const { data: record } = await supabase
         .from('party_billing_records')
-        .select('id, status, branch_code')
+        .select('id, status, branch_code, bill_type')
         .eq('id', recordId)
         .eq('party_id', partyId)
         .single();
@@ -43,6 +43,7 @@ export async function PATCH(
     if (!record) return NextResponse.json({ error: 'Billing record not found' }, { status: 404 });
     const forbiddenRecord = auth.forbidIfForeignBranch(record.branch_code);
     if (forbiddenRecord) return forbiddenRecord;
+    if (record.bill_type === 'SUPPLEMENTARY') return NextResponse.json({ error: 'Cancel and reissue a supplementary bill to change its charges.' }, { status: 400 });
     if (record.status !== 'ACTIVE') {
         return NextResponse.json({ error: 'Only active billing records can be edited' }, { status: 400 });
     }

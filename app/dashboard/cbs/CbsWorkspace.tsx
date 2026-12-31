@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { DataLoader } from '@/components/ui/loader';
 
 import type { CbsEntryInput } from '@/lib/schemas/cbs.schema';
 
@@ -182,6 +183,7 @@ export default function CbsWorkspace({
     const [openDialog, setOpenDialog] = useState(false);
     const [closeDialog, setCloseDialog] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [pendingVersion, setPendingVersion] = useState(0);
     const [date, setDate] = useState(today());
     const [initialCash, setInitialCash] = useState('0');
     const [initialBank, setInitialBank] = useState('0');
@@ -365,7 +367,7 @@ export default function CbsWorkspace({
                     </p>
                 )}
                 {loading ? (
-                    <p className="text-sm">Loading branch…</p>
+                    <DataLoader size="sm" inline label="Loading branch…" className="justify-start" />
                 ) : (
                     <>
                         <div className="flex flex-wrap items-center gap-3">
@@ -398,13 +400,17 @@ export default function CbsWorkspace({
                             {!canEdit && (
                                 <span className="text-sm text-muted-foreground">
                                     {data.can_post
-                                        ? 'Open a statement in CBS Entry to add entries.'
+                                        ? onAccount || section === 'account' || section === 'adjustments'
+                                            ? 'No open CBS — On Account entries will be saved as pending until CBS opens.'
+                                            : 'Open a statement in CBS Entry to add entries.'
                                         : 'View only'}
                                 </span>
                             )}
                         </div>
                         {section === 'account' || section === 'adjustments' ? (
                             <OnAccount key={branch} branch={branch} statement={statement} canEdit={canEdit}
+                                canPost={data.can_post}
+                                pendingVersion={pendingVersion}
                                 list={section === 'adjustments'}
                                 showList={() => setSection('adjustments')}
                                 add={() => setSection('account')}
@@ -480,20 +486,66 @@ export default function CbsWorkspace({
                                 })}
                             </div>
                         )}
-                        {statement && entryDialog && (
+                        {entryDialog && (statement || (preset === 'account' && data.can_post)) && (
                             <EntryDialog
                                 preset={preset}
-                                entries={data.entries}
+                                entries={canEdit ? data.entries : []}
                                 accounts={accounts}
                                 onAdded={onAdded}
                                 open
                                 onOpenChange={setEntryDialog}
-                                statement={statement}
+                                statement={canEdit && statement ? statement : {
+                                    id: '00000000-0000-0000-0000-000000000000',
+                                    branch_code: branch,
+                                    statement_date: today(),
+                                    sequence_no: 0,
+                                    status: 'OPEN',
+                                    opening_cash: 0,
+                                    opening_bank: 0,
+                                    bank_openings: null,
+                                    closing_cash: null,
+                                    closing_bank: null,
+                                    closed_at: null,
+                                }}
                                 entry={null}
                                 busy={busy}
+                                submitLabel={canEdit ? undefined : 'Save Pending'}
                                 onSave={async (entry) => {
-                                    if (await mutate({ action: 'save', entry }, 'Entry added to CBS'))
+                                    if (canEdit) {
+                                        if (await mutate({ action: 'save', entry }, 'Entry added to CBS'))
+                                            setEntryDialog(false);
+                                        return;
+                                    }
+                                    setBusy(true);
+                                    try {
+                                        const res = await fetch('/api/cbs/on-account/pending', {
+                                            method: 'POST',
+                                            headers: { 'Content-Type': 'application/json' },
+                                            body: JSON.stringify({
+                                                entry_kind: 'ADVANCE',
+                                                branch_code: branch,
+                                                entry_date: entry.entry_date,
+                                                payload: entry,
+                                                summary: {
+                                                    party_code: entry.doc_ref,
+                                                    particulars: entry.particulars,
+                                                    amount: entry.amount,
+                                                    channel: entry.channel,
+                                                    bank_name: entry.bank_name,
+                                                    bank_reference: entry.bank_reference,
+                                                },
+                                            }),
+                                        });
+                                        const json = await res.json();
+                                        if (!res.ok) throw new Error(json.error || 'Could not save pending advance');
+                                        toast.success('Advance saved as pending. Add it to CBS once CBS is open.');
+                                        setPendingVersion((v) => v + 1);
                                         setEntryDialog(false);
+                                    } catch (cause) {
+                                        toast.error(cause instanceof Error ? cause.message : 'Could not save pending advance');
+                                    } finally {
+                                        setBusy(false);
+                                    }
                                 }}
                             />
                         )}
@@ -957,6 +1009,7 @@ function EntryDialog({
     statement,
     entry,
     busy,
+    submitLabel,
     onSave,
 }: {
     inline?: boolean;
@@ -969,6 +1022,7 @@ function EntryDialog({
     statement: Statement;
     entry: Entry | null;
     busy: boolean;
+    submitLabel?: string;
     onSave: (value: CbsEntryInput) => Promise<void>;
 }) {
     const [form, setForm] = useState<CbsEntryInput>(
@@ -1397,7 +1451,7 @@ function EntryDialog({
                                 Boolean(form.source_type && !form.source_id)
                             }
                         >
-                            {busy ? 'Saving…' : entry ? 'Save changes' : 'Add to CBS'}
+                            {busy ? 'Saving…' : entry ? 'Save changes' : (submitLabel || 'Add to CBS')}
                         </Button>
                     </div>
                 </form>

@@ -60,5 +60,5 @@ export async function GET(request: Request) {
         code: data.code,
         prefix: data.challan_prefix || '',
         nextNo: available.data
-    });
+    }, { headers: { 'Cache-Control': 'private, no-store, max-age=0' } });
 }
